@@ -1,0 +1,526 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* MacDiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* MacDiOSApp.swift */; };
+		A10000000000000000000002 /* MacDMacOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* MacDMacOSApp.swift */; };
+		A10000000000000000000019 /* BonjourService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* BonjourService.swift */; };
+		A1000000000000000000001A /* BonjourService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* BonjourService.swift */; };
+		A10000000000000000000022 /* PairingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E /* PairingFlow.swift */; };
+		A10000000000000000000023 /* QRCodeScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F /* QRCodeScanner.swift */; };
+		A10000000000000000000024 /* PairingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* PairingController.swift */; };
+		A10000000000000000000025 /* PairingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* PairingWindow.swift */; };
+		A10000000000000000000029 /* MacDPairing in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000027 /* MacDPairing */; };
+		A1000000000000000000002A /* MacDPairing in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000028 /* MacDPairing */; };
+		A10000000000000000000033 /* MacDVideo in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000002F /* MacDVideo */; };
+		A10000000000000000000034 /* MacDPointer in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000030 /* MacDPointer */; };
+		A10000000000000000000035 /* MacDVideo in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000031 /* MacDVideo */; };
+		A10000000000000000000036 /* MacDPointer in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000032 /* MacDPointer */; };
+		A10000000000000000000038 /* MacDDemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000037 /* MacDDemoApp.swift */; };
+		A10000000000000000000043 /* MacDVideo in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000041 /* MacDVideo */; };
+		A10000000000000000000044 /* MacDPointer in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000042 /* MacDPointer */; };
+		A10000000000000000000045 /* MacDirectAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000046 /* MacDirectAccess.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000003 /* MacDiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDiOSApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000004 /* MacDMacOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDMacOSApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000005 /* MacD-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MacD-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000006 /* MacD-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MacD-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000000000000000000001B /* BonjourService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BonjourService.swift; sourceTree = "<group>"; };
+		A1000000000000000000001C /* LocalNetworkInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LocalNetworkInfo.plist; sourceTree = "<group>"; };
+		A1000000000000000000001E /* PairingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingFlow.swift; sourceTree = "<group>"; };
+		A1000000000000000000001F /* QRCodeScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeScanner.swift; sourceTree = "<group>"; };
+		A10000000000000000000020 /* PairingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingController.swift; sourceTree = "<group>"; };
+		A10000000000000000000021 /* PairingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingWindow.swift; sourceTree = "<group>"; };
+		A10000000000000000000037 /* MacDDemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDDemoApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000039 /* MacD-Demo-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "MacD-Demo-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000046 /* MacDirectAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDirectAccess.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1000000000000000000002B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000029 /* MacDPairing in Frameworks */,
+				A10000000000000000000033 /* MacDVideo in Frameworks */,
+				A10000000000000000000034 /* MacDPointer in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000002C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000002A /* MacDPairing in Frameworks */,
+				A10000000000000000000035 /* MacDVideo in Frameworks */,
+				A10000000000000000000036 /* MacDPointer in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000003D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000043 /* MacDVideo in Frameworks */,
+				A10000000000000000000044 /* MacDPointer in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000007 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000008 /* iOS */,
+				A10000000000000000000009 /* macOS */,
+				A1000000000000000000003A /* Demo */,
+				A1000000000000000000001D /* Shared */,
+				A1000000000000000000000A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000008 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000003 /* MacDiOSApp.swift */,
+				A1000000000000000000001E /* PairingFlow.swift */,
+				A1000000000000000000001F /* QRCodeScanner.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000009 /* macOS */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000004 /* MacDMacOSApp.swift */,
+				A10000000000000000000020 /* PairingController.swift */,
+				A10000000000000000000021 /* PairingWindow.swift */,
+				A10000000000000000000046 /* MacDirectAccess.swift */,
+			);
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000000A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000005 /* MacD-iOS.app */,
+				A10000000000000000000006 /* MacD-macOS.app */,
+				A10000000000000000000039 /* MacD-Demo-iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000001D /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000001B /* BonjourService.swift */,
+				A1000000000000000000001C /* LocalNetworkInfo.plist */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		A1000000000000000000003A /* Demo */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000037 /* MacDDemoApp.swift */,
+			);
+			path = Demo;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A1000000000000000000000B /* MacD-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000010 /* Build configuration list for PBXNativeTarget "MacD-iOS" */;
+			buildPhases = (
+				A1000000000000000000000D /* Sources */,
+				A1000000000000000000002B /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "MacD-iOS";
+			packageProductDependencies = (
+				A10000000000000000000027 /* MacDPairing */,
+				A1000000000000000000002F /* MacDVideo */,
+				A10000000000000000000030 /* MacDPointer */,
+			);
+			productName = "MacD-iOS";
+			productReference = A10000000000000000000005 /* MacD-iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1000000000000000000000C /* MacD-macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000011 /* Build configuration list for PBXNativeTarget "MacD-macOS" */;
+			buildPhases = (
+				A1000000000000000000000E /* Sources */,
+				A1000000000000000000002C /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "MacD-macOS";
+			packageProductDependencies = (
+				A10000000000000000000028 /* MacDPairing */,
+				A10000000000000000000031 /* MacDVideo */,
+				A10000000000000000000032 /* MacDPointer */,
+			);
+			productName = "MacD-macOS";
+			productReference = A10000000000000000000006 /* MacD-macOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1000000000000000000003B /* MacD-Demo-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000000000000000000003E /* Build configuration list for PBXNativeTarget "MacD-Demo-iOS" */;
+			buildPhases = (
+				A1000000000000000000003C /* Sources */,
+				A1000000000000000000003D /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "MacD-Demo-iOS";
+			packageProductDependencies = (
+				A10000000000000000000041 /* MacDVideo */,
+				A10000000000000000000042 /* MacDPointer */,
+			);
+			productName = "MacD-Demo-iOS";
+			productReference = A10000000000000000000039 /* MacD-Demo-iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1000000000000000000000F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+			};
+			buildConfigurationList = A10000000000000000000012 /* Build configuration list for PBXProject "MacD" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = es;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				es,
+				Base,
+			);
+			mainGroup = A10000000000000000000007;
+			packageReferences = (
+				A10000000000000000000026 /* XCLocalSwiftPackageReference "Pairing" */,
+				A1000000000000000000002D /* XCLocalSwiftPackageReference "Video" */,
+				A1000000000000000000002E /* XCLocalSwiftPackageReference "Pointer" */,
+			);
+			productRefGroup = A1000000000000000000000A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A1000000000000000000000B /* MacD-iOS */,
+				A1000000000000000000000C /* MacD-macOS */,
+				A1000000000000000000003B /* MacD-Demo-iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A1000000000000000000000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000001 /* MacDiOSApp.swift in Sources */,
+				A10000000000000000000019 /* BonjourService.swift in Sources */,
+				A10000000000000000000022 /* PairingFlow.swift in Sources */,
+				A10000000000000000000023 /* QRCodeScanner.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000000E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000002 /* MacDMacOSApp.swift in Sources */,
+				A1000000000000000000001A /* BonjourService.swift in Sources */,
+				A10000000000000000000024 /* PairingController.swift in Sources */,
+				A10000000000000000000045 /* MacDirectAccess.swift in Sources */,
+				A10000000000000000000025 /* PairingWindow.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000000000000000000003C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000038 /* MacDDemoApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000013 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000014 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A10000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Mac D usa la cámara para escanear el código de emparejamiento que muestra tu Mac.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.macd.client;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A10000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Mac D usa la cámara para escanear el código de emparejamiento que muestra tu Mac.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.macd.client;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		A10000000000000000000017 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
+				INFOPLIST_KEY_LSUIElement = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.macd.host;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Debug;
+		};
+		A10000000000000000000018 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
+				INFOPLIST_KEY_LSUIElement = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.macd.host;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+			};
+			name = Release;
+		};
+		A1000000000000000000003F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2DB6N5Q47S;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Mac D Demo";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.macd.demo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A10000000000000000000040 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2DB6N5Q47S;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Mac D Demo";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.macd.demo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000010 /* Build configuration list for PBXNativeTarget "MacD-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000015 /* Debug */,
+				A10000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000011 /* Build configuration list for PBXNativeTarget "MacD-macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000017 /* Debug */,
+				A10000000000000000000018 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000012 /* Build configuration list for PBXProject "MacD" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000013 /* Debug */,
+				A10000000000000000000014 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000003E /* Build configuration list for PBXNativeTarget "MacD-Demo-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000003F /* Debug */,
+				A10000000000000000000040 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000026 /* XCLocalSwiftPackageReference "Pairing" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Pairing;
+		};
+		A1000000000000000000002D /* XCLocalSwiftPackageReference "Video" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Video;
+		};
+		A1000000000000000000002E /* XCLocalSwiftPackageReference "Pointer" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Pointer;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000027 /* MacDPairing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000026 /* XCLocalSwiftPackageReference "Pairing" */;
+			productName = MacDPairing;
+		};
+		A10000000000000000000028 /* MacDPairing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000026 /* XCLocalSwiftPackageReference "Pairing" */;
+			productName = MacDPairing;
+		};
+		A1000000000000000000002F /* MacDVideo */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000002D /* XCLocalSwiftPackageReference "Video" */;
+			productName = MacDVideo;
+		};
+		A10000000000000000000030 /* MacDPointer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000002E /* XCLocalSwiftPackageReference "Pointer" */;
+			productName = MacDPointer;
+		};
+		A10000000000000000000031 /* MacDVideo */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000002D /* XCLocalSwiftPackageReference "Video" */;
+			productName = MacDVideo;
+		};
+		A10000000000000000000032 /* MacDPointer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000002E /* XCLocalSwiftPackageReference "Pointer" */;
+			productName = MacDPointer;
+		};
+		A10000000000000000000041 /* MacDVideo */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000002D /* XCLocalSwiftPackageReference "Video" */;
+			productName = MacDVideo;
+		};
+		A10000000000000000000042 /* MacDPointer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000002E /* XCLocalSwiftPackageReference "Pointer" */;
+			productName = MacDPointer;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A1000000000000000000000F /* Project object */;
+}
