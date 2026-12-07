@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  Mac D es el nombre de trabajo de una app personal para controlar una Mac desde un iPhone.
+  El proyecto tiene dos destinos SwiftUI, un cliente iOS y un agente en la barra de menús de macOS.
+  Las bases de despliegue provisionales son iOS 18 y macOS 15.
+  Usar APIs públicas de Apple. El primer prototipo opera en la red local y requiere autorización en la Mac.
+  El informe REA-Duplicacion-del-iPhone.md es una referencia de producto. Distinguir los hallazgos de REA de las decisiones de Mac D.
+  Redactar los artefactos en español. Conservar en inglés los encabezados estructurales y los términos SHALL, WHEN y THEN de OpenSpec.
