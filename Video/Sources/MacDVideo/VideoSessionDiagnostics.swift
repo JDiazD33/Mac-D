@@ -90,8 +90,12 @@ public final class VideoSessionDiagnostics: Sendable {
 
     public static func configured(sessionID: String, side: Side) -> VideoSessionDiagnostics? {
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "SessionDiagnostics") ||
-            CommandLine.arguments.contains("--session-diagnostics") {
+        // One launch with the argument keeps diagnostics on, so later launches from the Home Screen
+        // or the Dock, without the debugger and its overhead, also record their sessions.
+        if CommandLine.arguments.contains("--session-diagnostics") {
+            UserDefaults.standard.set(true, forKey: "SessionDiagnostics")
+        }
+        if UserDefaults.standard.bool(forKey: "SessionDiagnostics") {
             #if os(iOS)
             let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             #else

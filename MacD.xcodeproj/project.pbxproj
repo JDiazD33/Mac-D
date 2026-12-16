@@ -300,6 +300,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2DB6N5Q47S;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
@@ -309,7 +310,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.macd.client;
+				PRODUCT_BUNDLE_IDENTIFIER = apolito.macd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -325,6 +326,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2DB6N5Q47S;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
@@ -334,7 +336,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.macd.client;
+				PRODUCT_BUNDLE_IDENTIFIER = apolito.macd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -350,6 +352,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2DB6N5Q47S;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
@@ -368,6 +371,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2DB6N5Q47S;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Shared/LocalNetworkInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Mac D";
