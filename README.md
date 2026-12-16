@@ -1,21 +1,31 @@
 # Mac D
 
-Mac D permite ver y controlar una Mac desde el iPhone. En el mismo Wi‑Fi puedes buscarla con Bonjour. Desde otro Wi‑Fi puedes conectarte por dirección a través de una red privada que comunique los dos equipos.
+Mac D permite ver y controlar una Mac desde el iPhone. Actualiza las dos apps para usar el QR de acceso remoto y el gesto de ventanas. El video y el control requieren la [compilación de desarrollo con sesión en vivo](#prueba-en-vivo-durante-el-desarrollo). En Release siguen desactivados mientras se verifica el bloqueo de macOS.
+
+## Qué conexión elegir
+
+- **Tienes la Mac y el iPhone en el mismo Wi‑Fi.** Abre el icono de la Mac y el iPhone en la barra de menús, activa **Misma red** y toca **Buscar Macs** en el iPhone. No necesitas configurar una VPN ni introducir una IP.
+- **La Mac se queda en casa y sales con el iPhone.** Usa **Desde otra red**. Funciona con datos móviles o con otro Wi‑Fi que tenga Internet, incluido un punto de acceso compartido. La VPN privada permite que los dos equipos se encuentren. El QR le dice al iPhone dónde está la Mac y el emparejamiento le da permiso para usarla.
 
 ## Conectar desde otro Wi‑Fi
 
-Configura el acceso antes de salir de casa. La primera vez necesitas la Mac a mano para aprobar el iPhone. Si ya los emparejaste, puedes reutilizar ese permiso. Para ver la pantalla usa la [compilación de desarrollo con video habilitado](#prueba-en-vivo-durante-el-desarrollo). En Release, la captura y el control siguen desactivados mientras se verifica el bloqueo de macOS.
+Prepara el acceso mientras tengas la Mac a mano.
 
-1. **Une los equipos a una red privada.** Por ejemplo, sigue la [guía de Tailscale](https://tailscale.com/docs/how-to/quickstart) en la Mac y en el iPhone. Conecta ambos a la misma red de Tailscale y permite el tráfico del iPhone a la Mac. También puedes usar una VPN propia que permita comunicación entre equipos. Una VPN que solo cambia tu salida a Internet no basta.
-2. **Prepara la Mac.** Abre Mac D en la barra de menús y entra en **Acceso por dirección…**. Elige la [IP privada de Tailscale de la Mac](https://tailscale.com/docs/concepts/tailscale-ip-addresses), por ejemplo `100.90.80.70`. Pulsa **Activar acceso por dirección** y copia la dirección completa, por ejemplo `100.90.80.70:47653`. Mantén la Mac despierta, desbloqueada y con la app abierta.
-3. **Agrega la dirección en el iPhone.** En Mac D toca **Por dirección** e introduce la dirección que muestra la Mac. También puedes usar su nombre DNS en la VPN. El puerto TCP predeterminado es `47653`. Si falta el emparejamiento, abre **Emparejar un iPhone…** en la Mac, escanea el QR, compara los seis dígitos y aprueba allí. Si ya habías emparejado por Bonjour, toca **Guardar dirección** cuando se verifique la identidad. Toca **Conectar**.
-4. **Comprueba el acceso antes de salir.** Cambia el iPhone a otro Wi‑Fi con Internet, mantén la VPN activa y vuelve a conectar desde la dirección guardada. Comprueba que la pantalla se actualice. Si cambias de red a mitad de una sesión y se corta, vuelve a conectar.
+1. **Conecta ambos equipos a una red privada.** Por ejemplo, instala [Tailscale](https://tailscale.com/docs/how-to/quickstart) en la Mac y el iPhone, inicia sesión con la misma cuenta y activa la VPN en ambos. También sirve WireGuard si permite la comunicación entre los dos equipos.
+2. **En la Mac**, abre Mac D en la barra de menús y elige **Desde otra red**. Si aparece una dirección sugerida, comprueba que sea la de tu VPN. Pulsa **Activar acceso** y después **Mostrar QR**.
+3. **En el iPhone**, abre Mac D, toca **Desde otra red → Escanear QR** y apunta al código de la Mac. Si ya los emparejaste, espera la comprobación de identidad y toca **Guardar y conectar**. Si es la primera vez, compara los seis dígitos, pulsa **Aprobar** en la Mac si coinciden y toca **Conectar**. En este caso la dirección se guarda con el emparejamiento.
+4. **Pruébalo antes de salir.** Cierra la sesión, apaga el Wi‑Fi del iPhone y deja la VPN activa en ambos equipos. Con datos móviles, toca el nombre de la Mac en **Macs guardadas → Conectar**. Así compruebas que la conexión funciona fuera de la red de casa.
 
-El acceso por dirección funciona aunque el anuncio local esté apagado. Se desactiva al salir de Mac D en la Mac. Vuelve a activarlo cuando abras la app. Si la VPN cambia la IP de la Mac, selecciona la dirección nueva y actualízala en el iPhone.
+Mantén la Mac despierta, desbloqueada, con Internet y Mac D abierta. El acceso remoto funciona con **Misma red** desactivada. Si sales de Mac D en la Mac, tendrás que activar el acceso de nuevo. Solo necesitas actualizar la dirección guardada si cambia.
 
-Mac D cifra la conexión con TLS 1.3 y comprueba la identidad de la Mac. No abras puertos del router a Internet. Para retirar el permiso de un iPhone, usa **Revocar** en la Mac. Borrar una dirección en el iPhone solo quita el acceso guardado en la lista.
+### Si algo falla
 
-Si falla, comprueba que la VPN esté activa en ambos equipos y que sus reglas permitan el puerto TCP indicado. La IP del Wi‑Fi doméstico y los nombres `.local` normalmente solo funcionan en casa. Si aparece una identidad distinta, revisa la dirección antes de volver a emparejar.
+- **No aparece la VPN.** Actívala y pulsa **Volver a buscar**. Mac D solo sugiere una dirección cuando encuentra un único túnel con una dirección clara. Elige **Elegir otra dirección** si hay varias o tu VPN usa otro tipo de interfaz. Busca la [dirección de la Mac en Tailscale](https://tailscale.com/docs/concepts/tailscale-ip-addresses), por ejemplo `100.90.80.70`. La IP del Wi‑Fi doméstico normalmente solo funciona en casa.
+- **No tienes cámara.** En la Mac abre **Usar la dirección manualmente**. En el iPhone elige **Introducir dirección manualmente** y escribe la dirección, por ejemplo `100.90.80.70:47653`, o el nombre DNS de la Mac en tu VPN. El puerto TCP predeterminado es `47653`. El primer emparejamiento sí requiere escanear el código y aprobar en la Mac.
+- **La conexión falla.** Comprueba que la VPN permita al iPhone llegar al puerto TCP de la Mac. Si la sesión se corta al cambiar de red, vuelve a conectar. Si el video o el control fallan, abre el engranaje de Mac D y revisa Grabación de pantalla y Accesibilidad.
+- **La identidad es distinta.** Verifica la dirección antes de volver a emparejar. Mac D usa TLS 1.3 y comprueba la identidad de la Mac. No abras puertos del router a Internet. Para retirar el permiso de un iPhone, usa **Revocar** en la Mac. Olvidar la dirección en el iPhone solo la quita de la lista.
+
+**Verificación del 13 de diciembre de 2026.** Vision leyó los QR de prueba con IPv4 e IPv6. En el simulador iOS 18.6 se probó el flujo con el contenido del QR, identidades temporales y una conexión TLS local. Se verificó el primer emparejamiento con aprobación, volver a guardar una dirección sin repetir el emparejamiento y rechazar otra identidad en la dirección guardada. Queda probar la cámara, el gesto de tres dedos y la sesión a través de una VPN con un iPhone físico.
 
 **Verificación del 6 de diciembre de 2026.** En un simulador iOS 18.6 y una copia de prueba del agente macOS, se comprobó el emparejamiento por IP con Bonjour apagado, la recuperación de la dirección desde el llavero al relanzar el cliente, la apertura de los canales de sesión, la revocación y el cierre del puerto al desactivar el acceso. Otra prueba intercambió datos de control, video y audio a través de un intermediario local IPv4/IPv6 con retardo. La prueba de imagen y sonido en vivo con un iPhone físico en otro Wi‑Fi sigue pendiente.
 
@@ -43,7 +53,7 @@ La demo usa una pantalla local de ejemplo y las vistas de Mac D. Se ejecuta en e
 
 ## Probar el descubrimiento
 
-1. Ejecuta `MacD-macOS` desde Xcode, abre Mac D en la barra de menús y elige **Hacer visible**. La Mac anuncia su nombre mientras la visibilidad está activa. El engranaje de **Ajustes** abre los permisos de pantalla y accesibilidad.
+1. Ejecuta `MacD-macOS` desde Xcode, abre Mac D en la barra de menús y activa **Misma red**. La Mac anuncia su nombre mientras la visibilidad está activa. El engranaje de **Ajustes** abre los permisos de pantalla y accesibilidad.
 2. Ejecuta `MacD-iOS`, abre el cliente y toca **Buscar Macs**. Un anuncio disponible aparece en la lista. Cuando retires el anuncio desde la Mac, su entrada debe desaparecer.
 
 La lista muestra el estado de cada Mac. Si falta acceso a la red local, el iPhone ofrece **Abrir Ajustes**. Al regresar, reintenta la búsqueda si estaba bloqueada por ese permiso. La comprobación de identidad y la conexión también pueden ofrecer **Abrir Ajustes** cuando el sistema deniega el acceso TCP local. [Privacidad de red local en Apple](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
@@ -58,8 +68,8 @@ Para esta prueba con Bonjour, usa la misma red local. Para emparejar por direcci
 
 **En la Mac**
 
-1. Abre Mac D en la barra de menús y elige **Hacer visible**.
-2. Elige **Emparejar un iPhone…**. La ventana muestra un código QR que vale dos minutos y acepta una sola solicitud. Si nadie aprueba en 60 segundos, la solicitud caduca.
+1. Abre Mac D en la barra de menús y activa **Misma red**.
+2. Elige **Emparejar un iPhone**. La ventana muestra un código QR que vale dos minutos y acepta una sola solicitud. Si nadie aprueba en 60 segundos, la solicitud caduca.
 
 **En el iPhone**
 
@@ -136,9 +146,15 @@ El hito cubre el descubrimiento de la Mac desde un iPhone físico, el emparejami
 
 ### Prueba en vivo durante el desarrollo
 
-Para una prueba supervisada con un iPhone físico, ejecuta **MacD-macOS** en **Debug**. El esquema compartido ya incluye `--enable-live-session-for-testing`. En Xcode encontrarás los argumentos en **Product → Scheme → Edit Scheme → Run → Arguments**. Activa el anuncio local o el acceso por dirección, concede Grabación de pantalla y, si quieres controlar el puntero, Accesibilidad. Desde `MacD-iOS`, elige una Mac emparejada y toca **Conectar**.
+Para una prueba supervisada con un iPhone físico, ejecuta **MacD-macOS** en **Debug**. El esquema compartido ya incluye `--enable-live-session-for-testing`. En Xcode encontrarás los argumentos en **Product → Scheme → Edit Scheme → Run → Arguments**. Activa **Misma red** o configura **Desde otra red**, concede Grabación de pantalla y, si quieres controlar el puntero, Accesibilidad. Desde `MacD-iOS`, elige una Mac emparejada y toca **Conectar**.
 
 El visor espera el primer cuadro del canal autenticado. En la Mac, el panel indica qué iPhone está conectado y permite desconectarlo. En el iPhone, el control se habilita después de presentar el primer cuadro y recibir el estado de Accesibilidad. La captura real requiere esa opción de Debug mientras se verifica el bloqueo de macOS con la pantalla despierta. Para la prueba local del diseño y los gestos usa **MacD-Demo-iOS**.
+
+### Ventanas de la app
+
+Abre dos ventanas de Finder y deja Finder al frente en la Mac. Durante una sesión en vivo, elige **Trackpad** en el iPhone y desliza tres dedos hacia abajo sobre la superficie del trackpad. También puedes tocar **⌘ → Ventanas de la app** en cualquiera de los dos modos. Ambas acciones envían **Control + ↓** a la Mac. Elige la ventana que quieras o repite el gesto para salir.
+
+Si no se abre la vista, prueba **Control + ↓** en el teclado de la Mac. Comprueba el atajo de ventanas de la aplicación en los ajustes de teclado de Mission Control si lo cambiaste o desactivaste. [Guía de Mission Control de Apple](https://support.apple.com/es-es/guide/mac-help/mh35798/27/mac/27)
 
 ### Pruebas en el iPhone XR
 
@@ -146,9 +162,9 @@ El XR de pruebas tiene iOS 18.7.12 y modo de desarrollador activado. En Xcode, e
 
 1. **Descubrimiento y permisos.** Con ambos equipos en el mismo Wi‑Fi, toca **Buscar Macs** mientras el agente está oculto. Haz visible la Mac y comprueba que aparezca. Compara la lista vacía con el aviso al desactivar **Red local** para Mac D en los ajustes del iPhone. Vuelve a conceder el permiso y regresa a la app para verificar que reanude la búsqueda.
 2. **Video y control.** Conéctate a la Mac emparejada o escanea el QR y aprueba la solicitud si es la primera conexión. Comprueba que la vista pasa de espera a imagen en vivo y que el panel identifica al iPhone. En Finder, abre una carpeta de prueba con doble toque en **Trackpad**. Cambia a **Toque directo** y prueba el centro y las esquinas de la imagen. Comprueba que las franjas y los controles locales dejen quieto el puntero. Repite en vertical y en ambos giros horizontales.
-3. **Teclado.** Abre un documento nuevo en TextEdit. En el iPhone, toca **Abrir teclado**, escribe `Mañana, café ☕` y toca **Enviar texto**. Comprueba el texto en TextEdit y prueba **Retorno**, **Borrar** y las cuatro flechas desde el panel del iPhone.
+3. **Teclado.** Abre un documento nuevo en TextEdit. En el iPhone, toca **Abrir teclado** y escribe `Mañana, café ☕`: cada letra debe aparecer en TextEdit al momento. Prueba **intro**, mantén pulsado **Borrar** y, en la barra sobre el teclado, **esc**, **tab** y las flechas. Toca **⌘** y luego **a**, **c** y **v** para comprobar los atajos, y verifica que ninguna tecla modificadora quede pulsada.
 4. **Audio del sistema.** En una sesión nueva, comprueba que el botón muestre **Audio**. Reproduce en la Mac un video con un destello y un sonido simultáneos y toca **Audio**. Escucha el XR y comprueba la coincidencia al principio y después de un minuto. Toca **Silenciar** y comprueba que el sonido cese mientras Finder sigue respondiendo. Si se interrumpe solo el audio, verifica que el visor y el control sigan activos y vuelve a tocar **Audio no disponible**. En los dos pasos siguientes, activa el audio antes de interrumpir la sesión y comprueba que al reconectar empieza apagado.
-5. **Desconectar y salir.** Desde el icono de la laptop en la Mac, elige **Desconectar iPhone**. El XR debe retirar la imagen, detener el audio y deshabilitar el control. Conéctate de nuevo y elige **Salir de Mac D** en ese mismo panel. El icono debe desaparecer y la sesión debe cerrarse en el XR. Vuelve a abrir la app, haz visible la Mac y comprueba que puedes conectar con el emparejamiento guardado.
+5. **Desconectar y salir.** Desde el icono de Mac D en la barra de menús, elige **Desconectar iPhone**. El XR debe retirar la imagen, detener el audio y deshabilitar el control. Conéctate de nuevo y elige **Salir de Mac D** en ese mismo panel. El icono debe desaparecer y la sesión debe cerrarse en el XR. Vuelve a abrir la app, haz visible la Mac y comprueba que puedes conectar con el emparejamiento guardado.
 6. **Interrupciones y permisos.** Corta el Wi‑Fi del XR y, al recuperarlo, prueba **Volver a conectar**. Bloquea la Mac durante una sesión y comprueba que el XR pierda imagen, audio y control. Prueba una sesión sin Accesibilidad y verifica que muestre imagen con el control deshabilitado. Si retiras el permiso de captura durante una sesión y el agente sigue abierto, espera el aviso **La Mac necesita permiso para compartir su pantalla**. Deja la revocación del emparejamiento para el final, porque exige volver a emparejar.
 
 Para medir, repite el mismo movimiento de una ventana de Finder con red normal, una pérdida breve y un corte con reconexión. Anota el tiempo entre **Conectar** y la primera imagen y, con una grabación que muestre el toque y el visor, el tiempo entre el doble toque y el cambio visible en Finder. Guarda los registros de cada intento junto con el resultado observado.
