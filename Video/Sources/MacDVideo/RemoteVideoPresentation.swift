@@ -8,6 +8,8 @@ import Observation
 @Observable
 public final class RemoteVideoPresentation {
     public private(set) var state = VideoSessionState()
+    /// Whether the local view of the Mac is magnified.
+    public private(set) var isZoomed = false
     public var presentationAnchor: VideoPresentationAnchor? { surface.presentationAnchor }
     let surface: RemoteVideoSurface
 
@@ -17,6 +19,7 @@ public final class RemoteVideoPresentation {
 
     public init() {
         surface = RemoteVideoSurface(frame: .zero)
+        surface.onZoomChange = { [weak self] zoomed in self?.isZoomed = zoomed }
         surface.onFirstPresentation = { [weak self] id in
             guard let self, self.state.confirmFirstPresentation(id) else { return }
             self.onFirstPresentation?(id)
@@ -59,6 +62,26 @@ public final class RemoteVideoPresentation {
             self.end(id, interrupted: true)
             onEnd(id, failure)
         }
+    }
+
+    /// Magnifies the local view around a point in window coordinates, or around its center.
+    /// Zoom changes only what the iPhone shows; touches on the image still reach the right place.
+    public func zoomVideo(by factor: Double, aroundWindowPoint point: CGPoint?) {
+        surface.zoom(by: CGFloat(factor), around: point.map { surface.convert($0, from: nil) })
+    }
+
+    /// Moves the magnified view by a translation in points.
+    public func panVideo(by translation: CGPoint) {
+        surface.panZoom(by: translation)
+    }
+
+    /// Call when a zoom gesture from another view ends, to snap back from a barely magnified view.
+    public func endVideoZoomGesture() {
+        surface.settleZoom()
+    }
+
+    public func resetZoom() {
+        surface.resetZoom()
     }
 
     public func show(_ frame: DecodedVideoFrame, sessionID: UUID) {

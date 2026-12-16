@@ -12,6 +12,7 @@ public struct RemoteSessionVideoView: View {
     private let deviceName: String?
     private let fillsScreen: Bool
     private let isTyping: Bool
+    private let hidesChrome: Bool
     private let onDisconnect: (() -> Void)?
     private let onVideoTap: ((CGPoint) -> Void)?
     private let onVideoTouch: ((RemoteVideoTouchPhase, CGPoint) -> Void)?
@@ -22,6 +23,7 @@ public struct RemoteSessionVideoView: View {
         deviceName: String? = nil,
         fillsScreen: Bool = false,
         isTyping: Bool = false,
+        hidesChrome: Bool = false,
         onDisconnect: (() -> Void)? = nil,
         onVideoTap: ((CGPoint) -> Void)? = nil,
         onVideoTouch: ((RemoteVideoTouchPhase, CGPoint) -> Void)? = nil,
@@ -31,6 +33,7 @@ public struct RemoteSessionVideoView: View {
         self.deviceName = deviceName
         self.fillsScreen = fillsScreen
         self.isTyping = isTyping
+        self.hidesChrome = hidesChrome
         self.onDisconnect = onDisconnect
         self.onVideoTap = onVideoTap
         self.onVideoTouch = onVideoTouch
@@ -108,7 +111,7 @@ public struct RemoteSessionVideoView: View {
         .padding(.vertical, compactVideo ? 0 : 12)
         .ignoresSafeArea(.container, edges: fillsScreen && !isTyping ? .all : [])
         .overlay(alignment: .topLeading) {
-            if compactVideo {
+            if compactVideo && !hidesChrome {
                 status(isLive: isLive)
                     .foregroundStyle(.white)
                     .tint(.white)

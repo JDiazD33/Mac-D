@@ -1,5 +1,5 @@
 import CoreGraphics
-import MacDPointer
+@testable import MacDPointer
 import Testing
 
 @Test func normalizedCoordinatesRejectInvalidValues() {
@@ -72,4 +72,23 @@ import Testing
     ] {
         #expect(PointerViewport(videoSize: videoSize, availableRect: rect) == nil)
     }
+}
+
+@Test func trackpadAccelerationKeepsSlowMovementPreciseAndSpeedsUpFlicks() {
+    #expect(TrackpadAcceleration.gain(forSpeed: 0) == TrackpadAcceleration.slowGain)
+    #expect(TrackpadAcceleration.gain(forSpeed: 50_000) == TrackpadAcceleration.fastGain)
+    let medium = TrackpadAcceleration.gain(forSpeed: 500)
+    #expect(medium > TrackpadAcceleration.slowGain && medium < TrackpadAcceleration.fastGain)
+
+    var slow = TrackpadAcceleration()
+    var fast = TrackpadAcceleration()
+    var slowTotal = 0.0
+    var fastTotal = 0.0
+    // The same 60 points, moved over one second and over a twentieth of a second.
+    for step in 0..<12 {
+        slowTotal += slow.apply(dx: 5, dy: 0, at: Double(step) / 12).dx
+        fastTotal += fast.apply(dx: 5, dy: 0, at: Double(step) / 240).dx
+    }
+    #expect(slowTotal < 60 * 2)
+    #expect(fastTotal > slowTotal * 1.8)
 }

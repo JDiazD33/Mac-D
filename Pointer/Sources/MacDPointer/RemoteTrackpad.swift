@@ -6,28 +6,89 @@ public enum TrackpadEvent: Equatable, Sendable {
     case doubleClick
 }
 
+/// Pointer acceleration like a Mac trackpad: slow movement stays precise and a quick flick crosses
+/// the screen. The iPhone's surface is much smaller than the Mac's screen, so even slow movement gains a little.
+public struct TrackpadAcceleration {
+    static let slowGain = 1.5
+    static let fastGain = 4.0
+    /// Speeds in points per second where the gain starts and stops rising.
+    static let slowSpeed = 100.0
+    static let fastSpeed = 1_100.0
+
+    private var smoothedSpeed = 0.0
+    private var lastTime: Double?
+
+    public init() {}
+
+    public static func gain(forSpeed speed: Double) -> Double {
+        let progress = min(1, max(0, (speed - slowSpeed) / (fastSpeed - slowSpeed)))
+        // Ease in so medium speeds keep most of their precision.
+        return slowGain + (fastGain - slowGain) * progress * progress
+    }
+
+    /// Scales one movement sample taken at `time` seconds.
+    public mutating func apply(dx: Double, dy: Double, at time: Double) -> (dx: Double, dy: Double) {
+        let distance = (dx * dx + dy * dy).squareRoot()
+        if let lastTime, time > lastTime {
+            let speed = distance / max(time - lastTime, 1.0 / 240)
+            smoothedSpeed = smoothedSpeed * 0.5 + speed * 0.5
+        }
+        lastTime = time
+        let gain = Self.gain(forSpeed: smoothedSpeed)
+        return (dx * gain, dy * gain)
+    }
+
+    public mutating func reset() {
+        smoothedSpeed = 0
+        lastTime = nil
+    }
+}
+
 #if os(iOS)
 import SwiftUI
 import UIKit
+
+/// Two-finger gestures that magnify the iPhone's view of the Mac. They never reach the Mac.
+public enum TrackpadZoomEvent: Sendable {
+    /// Multiply the magnification by `scale` around a point in window coordinates.
+    case pinch(scale: Double, location: CGPoint)
+    /// Move the magnified view by a translation in points.
+    case pan(dx: Double, dy: Double)
+    /// The fingers lifted.
+    case ended
+}
 
 public struct RemoteTrackpad: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.isEnabled) private var isEnabled
     private let showsInstructions: Bool
+    private let onZoom: ((TrackpadZoomEvent) -> Void)?
+    private let onAppWindows: (() -> Void)?
     private let onEvent: (TrackpadEvent) -> Void
 
-    public init(showsInstructions: Bool = true, onEvent: @escaping (TrackpadEvent) -> Void) {
+    public init(
+        showsInstructions: Bool = true,
+        onZoom: ((TrackpadZoomEvent) -> Void)? = nil,
+        onAppWindows: (() -> Void)? = nil,
+        onEvent: @escaping (TrackpadEvent) -> Void
+    ) {
         self.showsInstructions = showsInstructions
+        self.onZoom = onZoom
+        self.onAppWindows = onAppWindows
         self.onEvent = onEvent
     }
 
     @ViewBuilder
     public var body: some View {
         if showsInstructions {
-            instructions.overlay { TrackpadInput(onEvent: onEvent) }
+            instructions.overlay { input }
         } else {
-            TrackpadInput(onEvent: onEvent)
+            input
         }
+    }
+
+    private var input: some View {
+        TrackpadInput(onZoom: onZoom, onAppWindows: onAppWindows, onEvent: onEvent)
     }
 
     private var instructions: some View {
@@ -38,9 +99,15 @@ public struct RemoteTrackpad: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
 
-            Text("Desliza para mover. Toca para hacer clic.")
+            Text(onZoom == nil ? "Desliza para mover. Toca para hacer clic."
+                               : "Desliza para mover. Toca para hacer clic. Pellizca para hacer zoom.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            if onAppWindows != nil {
+                Text("Desliza tres dedos hacia abajo para ver las ventanas de la app.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -55,10 +122,14 @@ public struct RemoteTrackpad: View {
 }
 
 private struct TrackpadInput: UIViewRepresentable {
+    let onZoom: ((TrackpadZoomEvent) -> Void)?
+    let onAppWindows: (() -> Void)?
     let onEvent: (TrackpadEvent) -> Void
 
     func makeUIView(context: Context) -> TrackpadInputView {
         let view = TrackpadInputView(onEvent: onEvent)
+        view.onZoom = onZoom
+        view.onAppWindows = onAppWindows
         view.setInputEnabled(context.environment.isEnabled)
         return view
     }
@@ -66,11 +137,19 @@ private struct TrackpadInput: UIViewRepresentable {
     func updateUIView(_ uiView: TrackpadInputView, context: Context) {
         uiView.setInputEnabled(context.environment.isEnabled)
         uiView.onEvent = onEvent
+        uiView.onZoom = onZoom
+        uiView.onAppWindows = onAppWindows
     }
 }
 
-private final class TrackpadInputView: UIView {
+private final class TrackpadInputView: UIView, UIGestureRecognizerDelegate {
     var onEvent: (TrackpadEvent) -> Void
+    var onZoom: ((TrackpadZoomEvent) -> Void)?
+    var onAppWindows: (() -> Void)?
+    private var acceleration = TrackpadAcceleration()
+    private let clickFeedback = UIImpactFeedbackGenerator(style: .light)
+    private var zoomPinch: UIPinchGestureRecognizer?
+    private var zoomPan: UIPanGestureRecognizer?
 
     init(onEvent: @escaping (TrackpadEvent) -> Void) {
         self.onEvent = onEvent
@@ -80,17 +159,29 @@ private final class TrackpadInputView: UIView {
         pan.minimumNumberOfTouches = 1
         pan.maximumNumberOfTouches = 1
 
+        // Each tap clicks at once. Two quick taps reach the Mac as two quick clicks, which the Mac
+        // turns into a double click, so no tap waits to rule out a second one.
         let tap = UITapGestureRecognizer(target: self, action: #selector(didTap(_:)))
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(didTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-
-        // Let motion win over taps and emit just one event for a double tap.
-        doubleTap.require(toFail: pan)
         tap.require(toFail: pan)
-        tap.require(toFail: doubleTap)
         addGestureRecognizer(pan)
         addGestureRecognizer(tap)
-        addGestureRecognizer(doubleTap)
+
+        let appWindows = UISwipeGestureRecognizer(target: self, action: #selector(showAppWindows))
+        appWindows.direction = .down
+        appWindows.numberOfTouchesRequired = 3
+        addGestureRecognizer(appWindows)
+
+        // Two fingers magnify the local view. They pinch and pan together, like in Photos.
+        let zoomPinch = UIPinchGestureRecognizer(target: self, action: #selector(zoomPinchDidChange(_:)))
+        let zoomPan = UIPanGestureRecognizer(target: self, action: #selector(zoomPanDidChange(_:)))
+        zoomPan.minimumNumberOfTouches = 2
+        zoomPan.maximumNumberOfTouches = 2
+        zoomPinch.delegate = self
+        zoomPan.delegate = self
+        addGestureRecognizer(zoomPinch)
+        addGestureRecognizer(zoomPan)
+        self.zoomPinch = zoomPinch
+        self.zoomPan = zoomPan
 
         isAccessibilityElement = true
         accessibilityLabel = "Trackpad"
@@ -132,14 +223,72 @@ private final class TrackpadInputView: UIView {
         }
     }
 
-    @objc private func panDidChange(_ recognizer: UIPanGestureRecognizer) {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        // Zoom may start while one finger is already moving the pointer; `panDidChange` then stops.
+        let zoom: [UIGestureRecognizer?] = [zoomPinch, zoomPan]
+        return zoom.contains { $0 === gestureRecognizer } || zoom.contains { $0 === other }
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UISwipeGestureRecognizer { return onAppWindows != nil }
+        if gestureRecognizer === zoomPinch || gestureRecognizer === zoomPan { return onZoom != nil }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    @objc private func showAppWindows() {
         guard isUserInteractionEnabled else { return }
+        onAppWindows?()
+    }
+
+    private var isZooming: Bool {
+        [zoomPinch, zoomPan].contains { recognizer in
+            guard let recognizer else { return false }
+            return recognizer.state == .began || recognizer.state == .changed
+        }
+    }
+
+    @objc private func zoomPinchDidChange(_ recognizer: UIPinchGestureRecognizer) {
+        guard isUserInteractionEnabled, let onZoom else { return }
         switch recognizer.state {
-        case .began, .changed, .ended:
+        case .began, .changed:
+            let scale = Double(recognizer.scale)
+            recognizer.scale = 1
+            guard recognizer.numberOfTouches == 2, scale.isFinite, scale > 0 else { return }
+            onZoom(.pinch(scale: scale, location: recognizer.location(in: nil)))
+        case .ended, .cancelled, .failed:
+            onZoom(.ended)
+        default:
+            break
+        }
+    }
+
+    @objc private func zoomPanDidChange(_ recognizer: UIPanGestureRecognizer) {
+        guard isUserInteractionEnabled, let onZoom else { return }
+        switch recognizer.state {
+        case .began, .changed:
             let change = recognizer.translation(in: self)
             recognizer.setTranslation(.zero, in: self)
             guard change.x.isFinite, change.y.isFinite, change != .zero else { return }
-            onEvent(.move(dx: Double(change.x), dy: Double(change.y)))
+            onZoom(.pan(dx: Double(change.x), dy: Double(change.y)))
+        default:
+            break
+        }
+    }
+
+    @objc private func panDidChange(_ recognizer: UIPanGestureRecognizer) {
+        // A second finger zooms. It must not move the Mac's pointer.
+        guard isUserInteractionEnabled, recognizer.numberOfTouches <= 1, !isZooming else { return }
+        switch recognizer.state {
+        case .began, .changed, .ended:
+            if recognizer.state == .began { acceleration.reset() }
+            let change = recognizer.translation(in: self)
+            recognizer.setTranslation(.zero, in: self)
+            guard change.x.isFinite, change.y.isFinite, change != .zero else { return }
+            let move = acceleration.apply(dx: Double(change.x), dy: Double(change.y), at: CACurrentMediaTime())
+            onEvent(.move(dx: move.dx, dy: move.dy))
         default:
             break
         }
@@ -147,7 +296,8 @@ private final class TrackpadInputView: UIView {
 
     @objc private func didTap(_ recognizer: UITapGestureRecognizer) {
         guard isUserInteractionEnabled else { return }
-        onEvent(recognizer.numberOfTapsRequired == 2 ? .doubleClick : .click)
+        clickFeedback.impactOccurred()
+        onEvent(.click)
     }
 }
 #endif
