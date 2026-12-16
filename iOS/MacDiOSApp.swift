@@ -10,7 +10,15 @@ import UIKit
 struct MacDiOSApp: App {
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--keyboard-demo-for-testing") {
+                RemoteKeyboardDemo()
+            } else {
+                SetupView()
+            }
+            #else
             SetupView()
+            #endif
         }
     }
 }
@@ -24,28 +32,37 @@ struct RemoteSessionView: View {
     let model: PairingModel
     let device: PairedDevice
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var inputMode = InputMode.directTouch
     @State private var showsKeyboard = false
-    @State private var keyboardDraft = RemoteKeyboardDraft()
+    @State private var controls = SessionControlsVisibility()
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// In landscape the controls fade after a few seconds without touches, like a video player.
+    private var autoHidesControls: Bool {
+        isLandscape && !showsKeyboard && !voiceOverEnabled && model.presentation.state.phase == .live
+    }
+    private var showsControls: Bool { !autoHidesControls || controls.isVisible }
     private var usesTrackpad: Bool { inputMode == .trackpad || !model.supportsExtendedControl }
     private var showsInputOptions: Bool { model.supportsExtendedControl && model.canSendPointerInput }
-    private var canSendDraft: Bool {
-        !keyboardDraft.isComposing && RemoteKeyboardEvent.acceptsText(keyboardDraft.text)
-    }
 
     var body: some View {
         let sessionID = model.presentation.state.sessionID
+        let onAppWindows: (() -> Void)? = showsInputOptions && model.supportsKeyboardShortcuts
+            ? { showAppWindows(in: sessionID) } : nil
         let directInput = !usesTrackpad && model.canSendPointerInput
         let onVideoTap: ((CGPoint) -> Void)? = directInput && !model.supportsContinuousTouch
             ? { point in
+                controls.noteInteraction()
                 guard let position = PointerPosition(x: Double(point.x), y: Double(point.y)) else { return }
                 model.sendExtendedInput(.directClick(position), in: sessionID)
             }
             : nil
         let onVideoTouch: ((RemoteVideoTouchPhase, CGPoint) -> Void)? = directInput && model.supportsContinuousTouch
-            ? { phase, point in sendTouch(phase, at: point, in: sessionID) }
+            ? { phase, point in
+                controls.noteInteraction()
+                sendTouch(phase, at: point, in: sessionID)
+            }
             : nil
         NavigationStack {
             RemoteSessionVideoView(
@@ -53,6 +70,7 @@ struct RemoteSessionView: View {
                 deviceName: device.name,
                 fillsScreen: isLandscape,
                 isTyping: showsKeyboard,
+                hidesChrome: !showsControls,
                 onDisconnect: model.cancel,
                 onVideoTap: onVideoTap,
                 onVideoTouch: onVideoTouch,
@@ -62,15 +80,20 @@ struct RemoteSessionView: View {
                 if !isLandscape && !showsKeyboard && model.presentation.state.phase == .live {
                     ToolbarItem(placement: .topBarLeading) { audioButton }
                 }
+                if !isLandscape && !showsKeyboard && model.presentation.isZoomed {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Quitar zoom", systemImage: "arrow.down.right.and.arrow.up.left",
+                               action: model.presentation.resetZoom)
+                            .labelStyle(.iconOnly)
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsKeyboard {
-                    keyboardPanel(sessionID: sessionID)
-                } else if !isLandscape {
+                if !showsKeyboard && !isLandscape {
                     VStack(alignment: .leading, spacing: 8) {
                         if showsInputOptions { inputOptions }
                         if usesTrackpad {
-                            RemoteTrackpad { event in
+                            RemoteTrackpad(onZoom: zoomVideo, onAppWindows: onAppWindows) { event in
                                 model.sendTrackpadEvent(event, in: sessionID)
                             }
                             .disabled(!model.canSendPointerInput)
@@ -86,15 +109,31 @@ struct RemoteSessionView: View {
             }
             .overlay {
                 if isLandscape && usesTrackpad && !showsKeyboard && model.canSendPointerInput {
-                    RemoteTrackpad(showsInstructions: false) { event in
+                    RemoteTrackpad(showsInstructions: false, onZoom: { event in
+                        controls.noteInteraction()
+                        zoomVideo(event)
+                    }, onAppWindows: onAppWindows) { event in
+                        controls.noteInteraction()
                         model.sendTrackpadEvent(event, in: sessionID)
                     }
                     .ignoresSafeArea()
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if isLandscape && !showsKeyboard {
+                if isLandscape && !showsKeyboard && showsControls {
                     HStack(spacing: 8) {
+                        if model.presentation.isZoomed {
+                            Button(action: model.presentation.resetZoom) {
+                                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                    .font(.body.weight(.semibold))
+                                    .frame(width: 44, height: 44)
+                                    .background(.black.opacity(0.7), in: .circle)
+                                    .contentShape(.circle)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white)
+                            .accessibilityLabel("Quitar zoom")
+                        }
                         if model.presentation.state.phase == .live { audioButton }
                         Button(action: model.cancel) {
                             Image(systemName: "xmark")
@@ -108,13 +147,14 @@ struct RemoteSessionView: View {
                         .accessibilityLabel("Desconectar")
                     }
                     .padding(8)
+                    .transition(.opacity)
                 }
             }
             .overlay(alignment: .bottom) {
-                if isLandscape && !showsKeyboard {
+                if isLandscape && !showsKeyboard && showsControls {
                     if showsInputOptions {
                         inputOptions
-                            .frame(maxWidth: 300)
+                            .frame(maxWidth: 360)
                             .padding(8)
                             .background(.regularMaterial, in: .rect(cornerRadius: 12))
                             .padding(8)
@@ -129,11 +169,44 @@ struct RemoteSessionView: View {
                     }
                 }
             }
+            .overlay {
+                // While the controls are hidden, the first touch only brings them back and reaches
+                // nothing on the Mac, as in a video player. The next touches work as usual.
+                if autoHidesControls && !controls.isVisible {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .ignoresSafeArea()
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in controls.noteInteraction() })
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: showsControls)
+        }
+        .persistentSystemOverlays(showsControls ? .automatic : .hidden)
+        .onChange(of: autoHidesControls, initial: true) { _, enabled in controls.setEnabled(enabled) }
+        .onDisappear { controls.setEnabled(false) }
+        .background {
+            // Typing goes straight to the Mac. The host draws nothing: iOS shows its keyboard and the bar above it.
+            RemoteKeyboardHost(isActive: $showsKeyboard, supportsShortcuts: model.supportsKeyboardShortcuts) { event in
+                model.sendExtendedInput(.keyboard(event), in: sessionID)
+            }
+            .frame(width: 0, height: 0)
         }
         .onChange(of: model.canSendPointerInput) { _, allowed in
             if !allowed { closeKeyboard() }
         }
         .onChange(of: sessionID) { closeKeyboard() }
+    }
+
+    /// Two fingers on the trackpad magnify the iPhone's view; nothing reaches the Mac.
+    private func zoomVideo(_ event: TrackpadZoomEvent) {
+        switch event {
+        case .pinch(let scale, let location):
+            model.presentation.zoomVideo(by: scale, aroundWindowPoint: location)
+        case .pan(let dx, let dy):
+            model.presentation.panVideo(by: CGPoint(x: dx, y: dy))
+        case .ended:
+            model.presentation.endVideoZoomGesture()
+        }
     }
 
     private func sendTouch(_ phase: RemoteVideoTouchPhase, at point: CGPoint, in sessionID: UUID?) {
@@ -178,71 +251,49 @@ struct RemoteSessionView: View {
             Button("Abrir teclado", systemImage: "keyboard") { showsKeyboard = true }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.bordered)
+            if model.supportsKeyboardShortcuts { shortcutsMenu }
         }
     }
 
-    private func keyboardPanel(sessionID: UUID?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                RemoteKeyboardField(draft: keyboardDraft) { sendDraft(sessionID: sessionID) }
-                Button("Enviar texto", systemImage: "arrow.up") { sendDraft(sessionID: sessionID) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canSendDraft)
-                Menu {
-                    keyButton(.return, "Retorno", systemImage: "return", sessionID: sessionID)
-                    keyButton(.delete, "Borrar", systemImage: "delete.left", sessionID: sessionID)
-                    keyButton(.left, "Flecha izquierda", systemImage: "arrow.left", sessionID: sessionID)
-                    keyButton(.up, "Flecha arriba", systemImage: "arrow.up", sessionID: sessionID)
-                    keyButton(.down, "Flecha abajo", systemImage: "arrow.down", sessionID: sessionID)
-                    keyButton(.right, "Flecha derecha", systemImage: "arrow.right", sessionID: sessionID)
-                } label: {
-                    Label("Teclas de la Mac", systemImage: "keyboard")
-                        .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.bordered)
-                Button("Cerrar teclado", systemImage: "keyboard.chevron.compact.down", action: closeKeyboard)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
+    /// Common macOS shortcuts, one tap each. They need a Mac that negotiated keyboard shortcuts.
+    private var shortcutsMenu: some View {
+        Menu {
+            shortcutButton("Cambiar a la app anterior", systemImage: "square.stack", [.command], .named(.tab))
+            shortcutButton("Mission Control", systemImage: "rectangle.3.group", [.control], .named(.up))
+            Button("Ventanas de la app", systemImage: "macwindow.on.rectangle") {
+                showAppWindows(in: model.presentation.state.sessionID)
             }
-            if !keyboardDraft.isComposing && !keyboardDraft.text.isEmpty && !canSendDraft {
-                let fits = keyboardDraft.text.utf8.count <= RemoteKeyboardEvent.maximumTextUTF8Bytes
-                Text(fits ? "Escribe una línea de texto y usa Retorno para saltar de línea."
-                          : "Envía el texto en partes más cortas.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            shortcutButton("Escritorio anterior", systemImage: "arrow.left.square", [.control], .named(.left))
+            shortcutButton("Escritorio siguiente", systemImage: "arrow.right.square", [.control], .named(.right))
+            shortcutButton("Spotlight", systemImage: "magnifyingglass", [.command], .named(.space))
+            Divider()
+            shortcutButton("Cerrar ventana", systemImage: "xmark.square", [.command], .character("w"))
+            shortcutButton("Salir de la app", systemImage: "power", [.command], .character("q"), role: .destructive)
+        } label: {
+            Label("Atajos de la Mac", systemImage: "command")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(.regularMaterial)
+        .menuOrder(.fixed)
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
     }
 
-    private func keyButton(_ key: RemoteKey, _ title: LocalizedStringKey, systemImage: String, sessionID: UUID?) -> some View {
-        Button(title, systemImage: systemImage) {
-            guard !keyboardDraft.isComposing else { return }
-            if key == .delete, !keyboardDraft.text.isEmpty {
-                keyboardDraft.deleteBackward()
-                return
-            }
-            if key == .return, !keyboardDraft.text.isEmpty, !sendDraft(sessionID: sessionID) { return }
-            model.sendExtendedInput(.keyboard(.key(key)), in: sessionID)
-        }
-        .disabled(keyboardDraft.isComposing)
+    private func showAppWindows(in sessionID: UUID?) {
+        controls.noteInteraction()
+        model.sendExtendedInput(.keyboard(.appWindows), in: sessionID)
     }
 
-    @discardableResult
-    private func sendDraft(sessionID: UUID?) -> Bool {
-        guard let text = keyboardDraft.confirmedText, RemoteKeyboardEvent.acceptsText(text),
-              model.sendExtendedInput(.keyboard(.text(text)), in: sessionID) else { return false }
-        keyboardDraft.clear()
-        return true
+    private func shortcutButton(
+        _ title: LocalizedStringKey, systemImage: String, _ modifiers: RemoteKeyModifiers,
+        _ key: RemoteShortcutKey, role: ButtonRole? = nil
+    ) -> some View {
+        Button(title, systemImage: systemImage, role: role) {
+            controls.noteInteraction()
+            model.sendExtendedInput(.keyboard(.shortcut(modifiers, key)), in: model.presentation.state.sessionID)
+        }
     }
 
     private func closeKeyboard() {
-        keyboardDraft.field?.resignFirstResponder()
         showsKeyboard = false
-        keyboardDraft.clear()
     }
 
     private var permissionHint: some View {
@@ -251,91 +302,37 @@ struct RemoteSessionView: View {
     }
 }
 
+/// Fades the landscape session controls after a few seconds without touches.
 @MainActor
 @Observable
-private final class RemoteKeyboardDraft {
-    @ObservationIgnored weak var field: UITextField?
-    private(set) var text = ""
-    private(set) var isComposing = false
+private final class SessionControlsVisibility {
+    private(set) var isVisible = true
+    @ObservationIgnored private var lastInteraction = ContinuousClock.now
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    private static let hideDelay = Duration.seconds(3)
 
-    var confirmedText: String? {
-        guard let field, field.markedTextRange == nil else { return nil }
-        return field.text
-    }
-
-    func refresh(from field: UITextField) {
-        guard self.field === field else { return }
-        isComposing = field.markedTextRange != nil
-        if !isComposing { text = field.text ?? "" }
-    }
-
-    func clear() {
-        field?.text = nil
-        text = ""
-        isComposing = false
-    }
-
-    func deleteBackward() {
-        guard let field else { return }
-        field.deleteBackward()
-        refresh(from: field)
-    }
-}
-
-private struct RemoteKeyboardField: UIViewRepresentable {
-    let draft: RemoteKeyboardDraft
-    let onSubmit: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(draft: draft, onSubmit: onSubmit) }
-
-    func makeUIView(context: Context) -> UITextField {
-        let field = Field()
-        field.placeholder = String(localized: "Escribe en la Mac")
-        field.borderStyle = .roundedRect
-        field.font = .preferredFont(forTextStyle: .body)
-        field.adjustsFontForContentSizeCategory = true
-        field.returnKeyType = .send
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.text = draft.text
-        field.delegate = context.coordinator
-        field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged), for: .editingChanged)
-        draft.field = field
-        return field
-    }
-
-    func updateUIView(_ field: UITextField, context: Context) {
-        context.coordinator.onSubmit = onSubmit
-    }
-
-    final class Coordinator: NSObject, UITextFieldDelegate {
-        let draft: RemoteKeyboardDraft
-        var onSubmit: () -> Void
-
-        init(draft: RemoteKeyboardDraft, onSubmit: @escaping () -> Void) {
-            self.draft = draft
-            self.onSubmit = onSubmit
-        }
-
-        @objc func editingChanged(_ field: UITextField) { draft.refresh(from: field) }
-
-        func textFieldDidChangeSelection(_ textField: UITextField) { draft.refresh(from: textField) }
-
-        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-            guard draft.field === textField else { return false }
-            onSubmit()
-            return false
-        }
-    }
-
-    private final class Field: UITextField {
-        private var needsInitialFocus = true
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            if needsInitialFocus, window != nil, becomeFirstResponder() {
-                needsInitialFocus = false
+    /// Shows the controls and, when enabled, hides them again after `hideDelay` without touches.
+    func setEnabled(_ enabled: Bool) {
+        timer?.cancel()
+        timer = nil
+        isVisible = true
+        lastInteraction = .now
+        guard enabled else { return }
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard let self else { return }
+                if self.isVisible, ContinuousClock.now - self.lastInteraction >= Self.hideDelay {
+                    self.isVisible = false
+                }
             }
         }
+    }
+
+    /// Every touch keeps the controls up. Cheap enough to call on each pointer movement.
+    func noteInteraction() {
+        lastInteraction = .now
+        if !isVisible { isVisible = true }
     }
 }
 

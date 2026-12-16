@@ -13,6 +13,7 @@
 		A1000000000000000000001A /* BonjourService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001B /* BonjourService.swift */; };
 		A10000000000000000000022 /* PairingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E /* PairingFlow.swift */; };
 		A10000000000000000000023 /* QRCodeScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001F /* QRCodeScanner.swift */; };
+		A100000000000000000000A2 /* RemoteKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A1 /* RemoteKeyboard.swift */; };
 		A10000000000000000000024 /* PairingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* PairingController.swift */; };
 		A10000000000000000000025 /* PairingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* PairingWindow.swift */; };
 		A10000000000000000000029 /* MacDPairing in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000027 /* MacDPairing */; };
@@ -36,6 +37,7 @@
 		A1000000000000000000001C /* LocalNetworkInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = LocalNetworkInfo.plist; sourceTree = "<group>"; };
 		A1000000000000000000001E /* PairingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingFlow.swift; sourceTree = "<group>"; };
 		A1000000000000000000001F /* QRCodeScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeScanner.swift; sourceTree = "<group>"; };
+		A100000000000000000000A1 /* RemoteKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteKeyboard.swift; sourceTree = "<group>"; };
 		A10000000000000000000020 /* PairingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingController.swift; sourceTree = "<group>"; };
 		A10000000000000000000021 /* PairingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingWindow.swift; sourceTree = "<group>"; };
 		A10000000000000000000037 /* MacDDemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacDDemoApp.swift; sourceTree = "<group>"; };
@@ -93,6 +95,7 @@
 				A10000000000000000000003 /* MacDiOSApp.swift */,
 				A1000000000000000000001E /* PairingFlow.swift */,
 				A1000000000000000000001F /* QRCodeScanner.swift */,
+				A100000000000000000000A1 /* RemoteKeyboard.swift */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -242,6 +245,7 @@
 				A10000000000000000000019 /* BonjourService.swift in Sources */,
 				A10000000000000000000022 /* PairingFlow.swift in Sources */,
 				A10000000000000000000023 /* QRCodeScanner.swift in Sources */,
+				A100000000000000000000A2 /* RemoteKeyboard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
