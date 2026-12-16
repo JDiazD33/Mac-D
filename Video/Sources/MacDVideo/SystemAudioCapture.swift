@@ -3,9 +3,15 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 import ScreenCaptureKit
+import Synchronization
 
 /// A separate ScreenCaptureKit stream lets audio stop or fail independently of the video encoder.
 public enum SystemAudioCapture {
+    /// How many written bytes TCP may hold unacknowledged: about 100 ms of the Int16 wire format.
+    /// Pass it to `AuthorizedChannelIO.write(_:timeout:maximumOutstandingBytes:)` so a slow network
+    /// makes the writer wait, and so makes this module replace old audio, instead of filling the send buffer.
+    public static let maximumOutstandingBytes = UInt32(SystemAudioPacket.wireBytesPerSecond / 10)
+
     public static func run(
         displayID: CGDirectDisplayID,
         diagnostics: VideoSessionDiagnostics? = nil,
@@ -32,7 +38,7 @@ public enum SystemAudioCapture {
         let output = SystemAudioOutput()
         defer { withExtendedLifetime(output) {} }
         let stream = SCStream(filter: filter, configuration: configuration, delegate: output)
-        let queue = DispatchQueue(label: "com.macd.audio.samples")
+        let queue = DispatchQueue(label: "com.macd.audio.samples", qos: .userInitiated)
         try stream.addStreamOutput(output, type: .audio, sampleHandlerQueue: queue)
         do {
             try Task.checkCancellation()
@@ -57,15 +63,85 @@ public enum SystemAudioCapture {
     }
 }
 
-final class SystemAudioOutput: NSObject, SCStreamOutput, SCStreamDelegate {
-    let packets: AsyncThrowingStream<SystemAudioPacket, any Error>
-    private let sink: AsyncThrowingStream<SystemAudioPacket, any Error>.Continuation
+/// Hands audio from the capture queue to the network writer without ever making capture wait.
+///
+/// While a write is pending, new packets pile up here. Only the newest `maximumStagedFrames` stay,
+/// older audio is dropped, and what remains is delivered as one packet. A short stall therefore loses
+/// nothing and a long one loses only the oldest audio, so a slow network never adds delay.
+final class SystemAudioSendQueue: AsyncSequence, Sendable {
+    typealias Element = SystemAudioPacket
 
-    override init() {
-        (packets, sink) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+    /// 80 ms, which also fits one wire packet.
+    static let maximumStagedFrames = 3_840
+
+    private struct Staged {
+        var packets: [SystemAudioPacket] = []
+        var frames = 0
+        var finished = false
     }
 
-    func finish() { sink.finish() }
+    private let staged = Mutex(Staged())
+    private let wake: AsyncThrowingStream<Void, any Error>
+    private let wakeSink: AsyncThrowingStream<Void, any Error>.Continuation
+
+    init() {
+        (wake, wakeSink) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+    }
+
+    /// Never blocks. The newest packet is always kept, even when it alone exceeds the limit.
+    func push(_ packet: SystemAudioPacket) {
+        let accepted = staged.withLock { state in
+            guard !state.finished else { return false }
+            state.packets.append(packet)
+            state.frames += packet.frameCount
+            while state.frames > Self.maximumStagedFrames, state.packets.count > 1 {
+                state.frames -= state.packets.removeFirst().frameCount
+            }
+            return true
+        }
+        if accepted { wakeSink.yield(()) }
+    }
+
+    /// Ends the sequence and discards audio nobody has taken yet.
+    func finish(throwing error: (any Error)? = nil) {
+        staged.withLock { state in
+            state.finished = true
+            state.packets.removeAll()
+            state.frames = 0
+        }
+        wakeSink.finish(throwing: error)
+    }
+
+    fileprivate func take() -> SystemAudioPacket? {
+        let packets = staged.withLock { state in
+            defer { state.packets.removeAll(keepingCapacity: true); state.frames = 0 }
+            return state.packets
+        }
+        guard let newest = packets.last else { return nil }
+        return packets.count == 1 ? newest : SystemAudioPacket.merged(packets) ?? newest
+    }
+
+    func makeAsyncIterator() -> Iterator {
+        Iterator(queue: self, wake: wake.makeAsyncIterator())
+    }
+
+    struct Iterator: AsyncIteratorProtocol {
+        fileprivate let queue: SystemAudioSendQueue
+        fileprivate var wake: AsyncThrowingStream<Void, any Error>.AsyncIterator
+
+        mutating func next() async throws -> SystemAudioPacket? {
+            while true {
+                if let packet = queue.take() { return packet }
+                guard try await wake.next() != nil else { return nil }
+            }
+        }
+    }
+}
+
+final class SystemAudioOutput: NSObject, SCStreamOutput, SCStreamDelegate {
+    let packets = SystemAudioSendQueue()
+
+    func finish() { packets.finish() }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .audio else { return }
@@ -75,14 +151,14 @@ final class SystemAudioOutput: NSObject, SCStreamOutput, SCStreamDelegate {
     func receive(_ sample: CMSampleBuffer) {
         guard CMSampleBufferDataIsReady(sample), CMSampleBufferGetNumSamples(sample) > 0 else { return }
         do {
-            sink.yield(try SystemAudioPacket(capturing: sample))
+            packets.push(try SystemAudioPacket(capturing: sample))
         } catch {
-            sink.finish(throwing: error)
+            packets.finish(throwing: error)
         }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        sink.finish(throwing: error)
+        packets.finish(throwing: error)
     }
 }
 #endif

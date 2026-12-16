@@ -478,7 +478,10 @@ final class PairingController {
                     guard let self, let session, await self.maySendAudio(in: session, on: channel) else {
                         throw CancellationError()
                     }
-                    try await io.write(packet, timeout: 2)
+                    // The write returns once TCP holds under ~100 ms of audio unacknowledged. While it waits,
+                    // capture keeps only the newest audio, so a slow network drops sound instead of delaying it.
+                    // The wait counts toward the timeout, which therefore outlasts a brief Wi-Fi stall.
+                    try await io.write(packet, timeout: 5, maximumOutstandingBytes: SystemAudioCapture.maximumOutstandingBytes)
                 }
             } catch {
                 if !Task.isCancelled { session.diagnostics?.record(.audioFailed) }
