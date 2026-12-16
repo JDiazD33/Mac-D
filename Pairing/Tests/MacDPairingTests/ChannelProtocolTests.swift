@@ -396,13 +396,25 @@ struct ChannelKindTests {
     func knownKinds() {
         #expect(ChannelKind.control.rawValue == "control")
         #expect(ChannelKind.controlV2.rawValue == "control-v2")
+        #expect(ChannelKind.controlV3.rawValue == "control-v3")
+        #expect(ChannelKind.controlV4.rawValue == "control-v4")
         #expect(ChannelKind.video.rawValue == "video")
         #expect(ChannelKind(rawValue: "control") == .control)
         #expect(ChannelKind(rawValue: "control-v2") == .controlV2)
+        #expect(ChannelKind(rawValue: "control-v3") == .controlV3)
+        #expect(ChannelKind(rawValue: "control-v4") == .controlV4)
         #expect(ChannelKind(rawValue: "video") == .video)
         #expect(ChannelKind.control != .video)
         #expect(ChannelKind.control.description == "control")
         #expect(Set([ChannelKind.control, .video, .control]).count == 2)
+    }
+
+    @Test("Session control kinds run from the newest to the original one, once each")
+    func sessionControlKindsAreOrderedNewestFirst() {
+        #expect(ChannelKind.sessionControlKinds == [.controlV4, .controlV3, .controlV2, .control])
+        #expect(Set(ChannelKind.sessionControlKinds).count == ChannelKind.sessionControlKinds.count)
+        #expect(!ChannelKind.sessionControlKinds.contains(.video))
+        #expect(!ChannelKind.sessionControlKinds.contains(.systemAudio))
     }
 
     @Test("Names are lowercase ASCII letters, digits and hyphens, 1 to 32 characters")

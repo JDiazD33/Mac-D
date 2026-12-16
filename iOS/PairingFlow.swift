@@ -73,10 +73,13 @@ final class PairingModel {
     }
 
     var supportsExtendedControl: Bool { controlFormat.supportsExtendedInput }
-    var supportsContinuousTouch: Bool { controlFormat == .continuousTouch }
+    var supportsContinuousTouch: Bool { controlFormat.supportsContinuousTouch }
+    /// Modifiers, Tab and Escape need a Mac that negotiated the newest control kind.
+    var supportsKeyboardShortcuts: Bool { controlFormat.supportsKeyboardShortcuts }
 
     private var controlFormat: PointerControlFormat {
         switch session?.controlKind {
+        case .controlV4: .keyboardShortcuts
         case .controlV3: .continuousTouch
         case .controlV2: .extended
         default: .legacy
@@ -237,7 +240,8 @@ final class PairingModel {
     private func bindCompatibleSession(
         using client: PairingClient, to device: PairedDevice, at endpoint: NWEndpoint, generation: Int
     ) async throws -> BoundSessionChannels {
-        for kind in [ChannelKind.controlV3, .controlV2] {
+        // Newest first. A Mac that predates a kind closes it before sending anything, and the next one is tried.
+        for kind in ChannelKind.sessionControlKinds where kind != .control {
             do {
                 return try await bindSession(kind, using: client, to: device, at: endpoint, generation: generation)
             } catch SessionChannelBinding.NegotiationError.unsupportedControlVersion {

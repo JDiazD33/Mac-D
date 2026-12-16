@@ -20,39 +20,31 @@ public enum DirectTouchPhase: Equatable, Sendable {
     case began, moved, ended, cancelled
 }
 
-/// The negotiated encoding of one authenticated control stream.
-public enum PointerControlFormat: Equatable, Sendable {
+/// The negotiated encoding of one authenticated control stream. Each case adds to the one before it.
+///
+/// An iPhone offers the newest control channel kind first and falls back one kind at a time when the
+/// Mac closes it, so both ends always settle on the newest format they share.
+public enum PointerControlFormat: Equatable, Sendable, CaseIterable {
+    /// Fixed 12-byte actions: first presentation, relative movement and clicks.
     case legacy
+    /// Framed messages with direct clicks, composed text and the basic keys.
     case extended
+    /// Adds direct touch with press, drag and release.
     case continuousTouch
+    /// Adds Tab, Escape, forward delete and Space, and keys pressed with modifiers.
+    case keyboardShortcuts
 
     public var supportsExtendedInput: Bool { self != .legacy }
+    public var supportsContinuousTouch: Bool { self == .continuousTouch || self == .keyboardShortcuts }
+    public var supportsKeyboardShortcuts: Bool { self == .keyboardShortcuts }
 
     func permits(_ message: PointerControlMessage) -> Bool {
-        if case .directTouch = message { return self == .continuousTouch }
-        return supportsExtendedInput || !message.requiresExtendedFormat
-    }
-}
-
-/// A complete, unmodified key press on the Mac.
-public enum RemoteKey: UInt8, CaseIterable, Sendable {
-    case `return` = 1
-    case delete = 2
-    case up = 3
-    case down = 4
-    case left = 5
-    case right = 6
-}
-
-public enum RemoteKeyboardEvent: Equatable, Sendable {
-    case text(String)
-    case key(RemoteKey)
-
-    public static let maximumTextUTF8Bytes = 1_024
-
-    public static func acceptsText(_ text: String) -> Bool {
-        (1...maximumTextUTF8Bytes).contains(text.utf8.count)
-            && text.unicodeScalars.allSatisfy { $0.properties.generalCategory != .control }
+        switch message {
+        case .firstPresentation, .input: true
+        case .directClick: supportsExtendedInput
+        case .directTouch: supportsContinuousTouch
+        case .keyboard(let event): supportsExtendedInput && (supportsKeyboardShortcuts || !event.requiresKeyboardShortcuts)
+        }
     }
 }
 

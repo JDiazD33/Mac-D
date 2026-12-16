@@ -68,6 +68,184 @@ struct PointerControlSenderTests {
         #expect(writer.maximumConcurrentWrites == 1)
     }
 
+    @Test func typedTextWaitingForTheWriterJoinsIntoOneMessageAndKeysKeepTheirPlace() async throws {
+        let writer = SimulatedWriter(format: .keyboardShortcuts)
+        let sender = PointerControlSender(format: .keyboardShortcuts, write: writer.write) { error in
+            Issue.record("Unexpected sender failure: \(error)")
+        }
+        var writes = writer.writes.makeAsyncIterator()
+        try await acknowledge(sender, writes: &writes)
+
+        try sender.enqueueExtended(.keyboard(.key(.escape)))
+        let active = try #require(await writes.next(isolation: #isolation))
+        #expect(active.message == .keyboard(.key(.escape)))
+
+        // The active write blocks the channel while the person keeps typing.
+        for text in ["Ma", "ñ", "ana", " ☕"] { try sender.enqueueExtended(.keyboard(.text(text))) }
+        try sender.enqueueExtended(.keyboard(.key(.return)))
+        try sender.enqueueExtended(.keyboard(.text("a")))
+        try sender.enqueueExtended(.keyboard(.text("b")))
+        try sender.enqueueExtended(.keyboard(.shortcut([.command], .character("s"))))
+        try sender.enqueueExtended(.keyboard(.text("c")))
+
+        active.complete()
+        let expected: [PointerControlMessage] = [
+            .keyboard(.text("Mañana ☕")), .keyboard(.key(.return)), .keyboard(.text("ab")),
+            .keyboard(.shortcut([.command], .character("s"))), .keyboard(.text("c")),
+        ]
+        for message in expected {
+            let write = try #require(await writes.next(isolation: #isolation))
+            #expect(write.message == message)
+            write.complete()
+        }
+        sender.close()
+        #expect(writer.maximumConcurrentWrites == 1)
+    }
+
+    @Test func joinedTextNeverExceedsTheMessageLimit() async throws {
+        let writer = SimulatedWriter(format: .extended)
+        let sender = PointerControlSender(format: .extended, write: writer.write) { error in
+            Issue.record("Unexpected sender failure: \(error)")
+        }
+        var writes = writer.writes.makeAsyncIterator()
+        try await acknowledge(sender, writes: &writes)
+
+        try sender.enqueueExtended(.keyboard(.key(.return)))
+        let active = try #require(await writes.next(isolation: #isolation))
+        let limit = RemoteKeyboardEvent.maximumTextUTF8Bytes
+        let first = String(repeating: "a", count: limit - 1)
+        try sender.enqueueExtended(.keyboard(.text(first)))
+        // "é" takes two bytes, so it does not fit in the one byte that is left. It starts the next message,
+        // and the characters typed after it join that one.
+        try sender.enqueueExtended(.keyboard(.text("é")))
+        try sender.enqueueExtended(.keyboard(.text("b")))
+        try sender.enqueueExtended(.keyboard(.text("c")))
+
+        active.complete()
+        for message in [PointerControlMessage.keyboard(.text(first)), .keyboard(.text("ébc"))] {
+            let write = try #require(await writes.next(isolation: #isolation))
+            #expect(write.message == message)
+            write.complete()
+        }
+        sender.close()
+        #expect(writer.messages.count == 4)
+    }
+
+    @Test func busyKeyboardKeepsTheChannelOpenAndLeavesRoomForPointerInput() async throws {
+        let writer = SimulatedWriter(format: .continuousTouch)
+        var errors: [PointerControlSender.Failure] = []
+        let sender = PointerControlSender(format: .continuousTouch, write: writer.write) { error in
+            if let failure = error as? PointerControlSender.Failure { errors.append(failure) }
+        }
+        var writes = writer.writes.makeAsyncIterator()
+        try await acknowledge(sender, writes: &writes)
+
+        try sender.enqueueExtended(.keyboard(.key(.delete)))
+        let blocked = try #require(await writes.next(isolation: #isolation))
+        let keyboardSlots = PointerControlSender.maximumPendingInputs - PointerControlSender.pointerInputReserve
+        // The active write takes one slot. Keys that cannot join each other take one each.
+        for _ in 1..<keyboardSlots { try sender.enqueueExtended(.keyboard(.key(.delete))) }
+        #expect(throws: PointerControlSender.Failure.keyboardBusy) { try sender.enqueueExtended(.keyboard(.key(.up))) }
+        #expect(throws: PointerControlSender.Failure.keyboardBusy) { try sender.enqueueExtended(.keyboard(.key(.return))) }
+        // Text still joins the last text message without needing a slot.
+        #expect(errors.isEmpty)
+
+        // The slots kept for pointer input accept a touch, a tap and a trackpad click.
+        let position = try #require(PointerPosition(x: 0.5, y: 0.5))
+        try sender.enqueueExtended(.directTouch(.began, position))
+        try sender.enqueueExtended(.directTouch(.ended, position))
+        #expect(throws: PointerControlSender.Failure.queueFull) { try sender.enqueue(.click) }
+        #expect(errors == [.queueFull])
+
+        blocked.complete()
+        #expect(throws: PointerControlSender.Failure.closed) { try sender.enqueueExtended(.keyboard(.key(.delete))) }
+    }
+
+    @Test func busyKeyboardRecoversWhenTheWriterCatchesUp() async throws {
+        let writer = SimulatedWriter(format: .extended)
+        let sender = PointerControlSender(format: .extended, write: writer.write) { error in
+            Issue.record("Unexpected sender failure: \(error)")
+        }
+        var writes = writer.writes.makeAsyncIterator()
+        try await acknowledge(sender, writes: &writes)
+
+        try sender.enqueueExtended(.keyboard(.key(.return)))
+        var active = try #require(await writes.next(isolation: #isolation))
+        let keyboardSlots = PointerControlSender.maximumPendingInputs - PointerControlSender.pointerInputReserve
+        for _ in 1..<keyboardSlots { try sender.enqueueExtended(.keyboard(.key(.delete))) }
+        #expect(throws: PointerControlSender.Failure.keyboardBusy) { try sender.enqueueExtended(.keyboard(.key(.left))) }
+
+        active.complete()
+        active = try #require(await writes.next(isolation: #isolation))
+        #expect(active.message == .keyboard(.key(.delete)))
+        try sender.enqueueExtended(.keyboard(.key(.left)))
+        #expect(throws: PointerControlSender.Failure.keyboardBusy) { try sender.enqueueExtended(.keyboard(.key(.right))) }
+        active.complete()
+        // The other four queued Delete keys, then the Left key that was accepted after the queue drained.
+        for _ in 0..<(keyboardSlots - 2) {
+            let write = try #require(await writes.next(isolation: #isolation))
+            #expect(write.message == .keyboard(.key(.delete)))
+            write.complete()
+        }
+        let last = try #require(await writes.next(isolation: #isolation))
+        #expect(last.message == .keyboard(.key(.left)))
+        last.complete()
+        sender.close()
+    }
+
+    @Test(arguments: [PointerControlFormat.legacy, .extended, .continuousTouch])
+    func olderSendersRefuseTheKeysAndShortcutsOfTheNewFormat(format: PointerControlFormat) async throws {
+        let writer = SimulatedWriter(format: format)
+        let sender = PointerControlSender(format: format, write: writer.write) { error in
+            Issue.record("Unexpected sender failure: \(error)")
+        }
+        var writes = writer.writes.makeAsyncIterator()
+        try await acknowledge(sender, writes: &writes)
+
+        for event in [RemoteKeyboardEvent.key(.tab), .key(.escape), .key(.forwardDelete), .key(.space),
+                      .shortcut([.command], .character("c")), .shortcut([.option], .named(.left))] {
+            #expect(throws: PointerControlSender.Failure.unsupportedMessage) {
+                try sender.enqueueExtended(.keyboard(event))
+            }
+        }
+        if format.supportsExtendedInput {
+            try sender.enqueueExtended(.keyboard(.key(.left)))
+            let write = try #require(await writes.next(isolation: #isolation))
+            #expect(write.message == .keyboard(.key(.left)))
+            write.complete()
+        }
+        sender.close()
+        #expect(writer.messages == (format.supportsExtendedInput ? [.firstPresentation, .keyboard(.key(.left))] : [.firstPresentation]))
+    }
+
+    @Test func shortcutsTravelInOrderWithTheOtherInputOfTheShortcutFormat() async throws {
+        let writer = SimulatedWriter(format: .keyboardShortcuts)
+        let sender = PointerControlSender(format: .keyboardShortcuts, write: writer.write) { error in
+            Issue.record("Unexpected sender failure: \(error)")
+        }
+        var writes = writer.writes.makeAsyncIterator()
+        try await acknowledge(sender, writes: &writes)
+        let position = try #require(PointerPosition(x: 0.25, y: 0.75))
+        let messages: [PointerControlMessage] = [
+            .directTouch(.began, position), .keyboard(.shortcut([.command], .character("a"))),
+            .directTouch(.ended, position), .keyboard(.shortcut([.command, .shift], .named(.tab))),
+            .input(.click), .keyboard(.key(.escape)),
+        ]
+        try sender.enqueueExtended(messages[0])
+        let first = try #require(await writes.next(isolation: #isolation))
+        for message in messages.dropFirst() {
+            if case .input(let event) = message { try sender.enqueue(event) } else { try sender.enqueueExtended(message) }
+        }
+        first.complete()
+        #expect(first.message == messages[0])
+        for message in messages.dropFirst() {
+            let write = try #require(await writes.next(isolation: #isolation))
+            #expect(write.message == message)
+            write.complete()
+        }
+        sender.close()
+    }
+
     @Test(arguments: [PointerControlFormat.legacy, .extended])
     func saturatedMovementKeepsTheSenderOpenAndPreservesQueuedClicks(format: PointerControlFormat) async throws {
         let writer = SimulatedWriter(format: format)

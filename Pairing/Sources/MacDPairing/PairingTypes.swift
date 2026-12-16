@@ -102,8 +102,15 @@ public struct ChannelKind: RawRepresentable, Hashable, Sendable, CustomStringCon
     public static let control = ChannelKind(validated: "control")
     public static let controlV2 = ChannelKind(validated: "control-v2")
     public static let controlV3 = ChannelKind(validated: "control-v3")
+    public static let controlV4 = ChannelKind(validated: "control-v4")
     public static let systemAudio = ChannelKind(validated: "system-audio-v1")
     public static let video = ChannelKind(validated: "video")
+
+    /// The kinds that carry the control stream of a session, newest first. The iPhone offers them in this
+    /// order and keeps the first one the Mac accepts, so both ends settle on the newest format they share.
+    /// A Mac that predates a kind closes that channel before it sends anything, which moves the iPhone on
+    /// to the next one. The last kind is the original format and is never refused.
+    public static let sessionControlKinds: [ChannelKind] = [.controlV4, .controlV3, .controlV2, .control]
 
     public let rawValue: String
 

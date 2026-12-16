@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Video and control channel binding", .serialized)
 struct SessionChannelBindingTests {
-    @Test("All control kinds bind the TLS streams and share a diagnostics ID", arguments: [ChannelKind.control, .controlV2, .controlV3])
+    @Test("All control kinds bind the TLS streams and share a diagnostics ID", arguments: ChannelKind.sessionControlKinds)
     func bindSession(controlKind: ChannelKind) async throws {
         let fixture = try await Fixture.start()
         defer { fixture.stop() }
@@ -80,6 +80,52 @@ struct SessionChannelBindingTests {
         await binding.close(sessionID: mac.id)
     }
 
+    @Test("The iPhone settles on the newest control kind that both it and the Mac speak", arguments: 0..<4, 0..<4)
+    func negotiationSettlesOnTheNewestSharedControlKind(macLevel: Int, phoneLevel: Int) async throws {
+        // Level 0 is the original control kind and 3 the newest. A Mac that predates a kind closes
+        // that channel before it sends any byte, which is what every older app does with an unknown kind.
+        let kinds = Array(ChannelKind.sessionControlKinds.reversed())
+        #expect(kinds == [.control, .controlV2, .controlV3, .controlV4])
+        let fixture = try await Fixture.start()
+        defer { fixture.stop() }
+        let binding = SessionChannelBinding()
+
+        var attempts: [ChannelKind] = []
+        var settled: BoundSessionChannels?
+        for level in stride(from: phoneLevel, through: 0, by: -1) {
+            let kind = kinds[level]
+            attempts.append(kind)
+            let (phoneControl, macControl) = try await fixture.open(kind)
+            guard level <= macLevel else {
+                macControl.close()
+                let error = await failure {
+                    try await SessionChannelBinding.connect(control: phoneControl, timeout: 2) {
+                        try await fixture.openClient(.video)
+                    }.close()
+                }
+                #expect(error as? SessionChannelBinding.NegotiationError == .unsupportedControlVersion)
+                continue
+            }
+            try await binding.offer(control: macControl)
+            let expectedChannels = fixture.log.channels.count + 1
+            async let connecting = SessionChannelBinding.connect(control: phoneControl) {
+                try await fixture.openClient(.video)
+            }
+            let macVideo = try #require(await fixture.log.wait(for: expectedChannels))
+            let mac = try await binding.accept(video: macVideo)
+            settled = try await connecting
+            #expect(mac.controlKind == kind)
+            #expect(mac.diagnosticsID == settled?.diagnosticsID)
+            break
+        }
+        defer { settled?.close() }
+
+        let expected = min(macLevel, phoneLevel)
+        #expect(settled?.controlKind == kinds[expected])
+        #expect(attempts == stride(from: phoneLevel, through: expected, by: -1).map { kinds[$0] })
+        if let settled { await binding.close(sessionID: settled.id) }
+    }
+
     @Test("A partial offer and an offer timeout do not signal an unsupported control version", arguments: [true, false])
     func extendedOfferFailureDoesNotAllowFallback(truncated: Bool) async throws {
         let fixture = try await Fixture.start()
@@ -103,13 +149,13 @@ struct SessionChannelBindingTests {
         #expect(fixture.log.channels.count == 1)
     }
 
-    @Test("The expanded control kind still requires a paired iPhone")
-    func expandedControlRequiresTrust() async throws {
+    @Test("The expanded control kinds still require a paired iPhone", arguments: [ChannelKind.controlV2, .controlV3, .controlV4])
+    func expandedControlRequiresTrust(kind: ChannelKind) async throws {
         let fixture = try await Fixture.start()
         defer { fixture.stop() }
         let unknown = try makeClient()
         let error = await failure {
-            try await fixture.openClient(.controlV2, using: unknown).close()
+            try await fixture.openClient(kind, using: unknown).close()
         }
         #expect(error as? PairingError == .notTrusted)
         #expect(fixture.log.channels.isEmpty)

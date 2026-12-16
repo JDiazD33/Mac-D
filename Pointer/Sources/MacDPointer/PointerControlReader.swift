@@ -38,13 +38,12 @@ public struct PointerControlReader {
 
         do {
             let frameSize: Int
-            switch format {
-            case .legacy:
-                frameSize = PointerControlPacket.size
-            case .extended, .continuousTouch:
+            if format.supportsExtendedInput {
                 appendBytes(bytes, from: &index, upTo: ExtendedPointerControlPacket.headerSize)
                 guard pending.count >= ExtendedPointerControlPacket.headerSize else { return nil }
                 frameSize = try ExtendedPointerControlPacket.frameSize(from: pending, format: format)
+            } else {
+                frameSize = PointerControlPacket.size
             }
 
             appendBytes(bytes, from: &index, upTo: frameSize)

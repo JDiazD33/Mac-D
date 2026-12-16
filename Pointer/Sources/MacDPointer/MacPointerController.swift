@@ -45,6 +45,8 @@ public final class MacPointerController {
         var isReceiving = false
         var heldTouch: HeldTouch?
         var lastTouchClick: TouchClick?
+        /// The last trackpad click, so that quick taps add up to double and triple clicks.
+        var lastTrackpadClick: TouchClick?
 
         init(id: UUID, format: PointerControlFormat) {
             self.id = id
@@ -192,8 +194,11 @@ public final class MacPointerController {
             return nil
         case .input(let input):
             guard session.heldTouch == nil else { return nil }
-            guard let cursor = cursorLocation(), cursor.x.isFinite, cursor.y.isFinite,
-                  let events = mouseEvents(for: input, at: cursor, within: bounds) else { return nil }
+            guard let cursor = cursorLocation(), cursor.x.isFinite, cursor.y.isFinite else { return nil }
+            if input == .click {
+                return prepareTrackpadClick(at: cursor, within: bounds, in: session)
+            }
+            guard let events = mouseEvents(for: input, at: cursor, within: bounds) else { return nil }
             return prepareEvents(events)
         case .directClick(let position):
             guard session.heldTouch == nil else { return nil }
@@ -203,8 +208,36 @@ public final class MacPointerController {
         case .directTouch(let phase, let position):
             return prepareTouch(phase, at: displayLocation(for: position, within: bounds), in: session)
         case .keyboard(let event):
-            if case .text(let text) = event, !RemoteKeyboardEvent.acceptsText(text) { return nil }
+            switch event {
+            case .text(let text): guard RemoteKeyboardEvent.acceptsText(text) else { return nil }
+            case .shortcut(let modifiers, let key): guard RemoteKeyboardEvent.acceptsShortcut(modifiers, key) else { return nil }
+            case .key: break
+            }
             return prepareKeyboardEvent(event)
+        }
+    }
+
+    /// A tap clicks at once. A tap soon after another at the same spot continues it as a double or
+    /// triple click, as a Mac trackpad does, so the iPhone never waits to rule out a second tap.
+    private func prepareTrackpadClick(at cursor: CGPoint, within bounds: CGRect, in session: Session) -> (() -> Void)? {
+        // Local input can put the cursor on a display that the remote user cannot see.
+        guard bounds.contains(cursor) else { return nil }
+        let now = ProcessInfo.processInfo.systemUptime
+        var clickState: Int64 = 1
+        if let last = session.lastTrackpadClick, last.count < 3,
+           now - last.time <= NSEvent.doubleClickInterval,
+           hypot(cursor.x - last.location.x, cursor.y - last.location.y) <= 6 {
+            clickState = last.count + 1
+        }
+        lastButtonEventNumber &+= 1
+        let events = [
+            MouseEvent(type: .leftMouseDown, location: cursor, clickState: clickState, eventNumber: lastButtonEventNumber),
+            MouseEvent(type: .leftMouseUp, location: cursor, clickState: clickState, eventNumber: lastButtonEventNumber),
+        ]
+        guard let post = prepareEvents(events) else { return nil }
+        return {
+            session.lastTrackpadClick = TouchClick(location: cursor, time: now, count: clickState)
+            post()
         }
     }
 
@@ -231,7 +264,11 @@ public final class MacPointerController {
                 post()
             }
         case .moved:
-            guard var touch = session.heldTouch, touch.location != location else { return nil }
+            guard var touch = session.heldTouch else {
+                // A finger that moves without pressing points: the cursor follows it and nothing is selected.
+                return prepareEvents([MouseEvent(type: .mouseMoved, location: location)])
+            }
+            guard touch.location != location else { return nil }
             touch.location = location
             touch.hasDragged = true
             guard let post = prepareEvents([touch.event(.leftMouseDragged)]) else { return nil }
@@ -341,37 +378,118 @@ public final class MacPointerController {
     }
 
     private static func prepareCoreGraphicsKeyboardEvent(_ action: RemoteKeyboardEvent) -> (() -> Void)? {
+        // Create every event before posting the first one, so a failure never leaves a modifier held.
         guard let events = makeCoreGraphicsKeyboardEvents(for: action) else { return nil }
         return {
-            events.down.post(tap: .cghidEventTap)
-            events.up.post(tap: .cghidEventTap)
+            for event in events {
+                event.post(tap: .cghidEventTap)
+            }
         }
     }
 
-    static func makeCoreGraphicsKeyboardEvents(
-        for action: RemoteKeyboardEvent
-    ) -> (down: CGEvent, up: CGEvent)? {
-        let keyCode: CGKeyCode
+    /// The events to post, in order, for one keyboard action.
+    ///
+    /// Text and plain keys are one key down and one key up with no flags. A shortcut presses its modifier
+    /// keys first, each with the flags of everything held so far, then presses and releases the key with all
+    /// the flags, then releases the modifiers in the opposite order, so no modifier outlives the shortcut.
+    static func makeCoreGraphicsKeyboardEvents(for action: RemoteKeyboardEvent) -> [CGEvent]? {
         switch action {
-        case .text: keyCode = CGKeyCode(kVK_Space)
-        case .key(.return): keyCode = CGKeyCode(kVK_Return)
-        case .key(.delete): keyCode = CGKeyCode(kVK_Delete)
-        case .key(.up): keyCode = CGKeyCode(kVK_UpArrow)
-        case .key(.down): keyCode = CGKeyCode(kVK_DownArrow)
-        case .key(.left): keyCode = CGKeyCode(kVK_LeftArrow)
-        case .key(.right): keyCode = CGKeyCode(kVK_RightArrow)
-        }
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { return nil }
-
-        down.flags = []
-        up.flags = []
-        if case .text(let text) = action {
+        case .text(let text):
+            guard let (down, up) = makeKeyPair(CGKeyCode(kVK_Space), flags: []) else { return nil }
             let units = Array(text.utf16)
             down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
             up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            return [down, up]
+        case .key(let key):
+            guard let (down, up) = makeKeyPair(virtualKeyCode(of: key), flags: []) else { return nil }
+            return [down, up]
+        case .shortcut(let modifiers, let key):
+            guard RemoteKeyboardEvent.acceptsShortcut(modifiers, key), let keyCode = virtualKeyCode(of: key) else { return nil }
+            let pressed = modifierKeys.filter { modifiers.contains($0.modifier) }
+            var held: CGEventFlags = []
+            var events: [CGEvent] = []
+            for modifier in pressed {
+                held.insert(modifier.flag)
+                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: modifier.keyCode, keyDown: true) else { return nil }
+                event.flags = held
+                events.append(event)
+            }
+            // App Exposé is Control-Down. Adding Fn can select the window tiling shortcut.
+            let flags = action == .appWindows ? held : held.union(intrinsicFlags(of: key))
+            guard let (down, up) = makeKeyPair(keyCode, flags: flags) else { return nil }
+            events.append(down)
+            events.append(up)
+            for modifier in pressed.reversed() {
+                held.remove(modifier.flag)
+                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: modifier.keyCode, keyDown: false) else { return nil }
+                event.flags = held
+                events.append(event)
+            }
+            return events
         }
+    }
+
+    private static func makeKeyPair(_ keyCode: CGKeyCode, flags: CGEventFlags) -> (down: CGEvent, up: CGEvent)? {
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { return nil }
+        down.flags = flags
+        up.flags = flags
         return (down, up)
     }
+
+    private static let modifierKeys: [(modifier: RemoteKeyModifiers, keyCode: CGKeyCode, flag: CGEventFlags)] = [
+        (.command, CGKeyCode(kVK_Command), .maskCommand),
+        (.option, CGKeyCode(kVK_Option), .maskAlternate),
+        (.control, CGKeyCode(kVK_Control), .maskControl),
+        (.shift, CGKeyCode(kVK_Shift), .maskShift),
+    ]
+
+    /// Flags that the keyboard itself sets on these keys. Arrows report the numeric pad and function flags.
+    private static func intrinsicFlags(of key: RemoteShortcutKey) -> CGEventFlags {
+        guard case .named(let key) = key else { return [] }
+        switch key {
+        case .up, .down, .left, .right: return [.maskNumericPad, .maskSecondaryFn]
+        case .forwardDelete: return .maskSecondaryFn
+        default: return []
+        }
+    }
+
+    private static func virtualKeyCode(of key: RemoteKey) -> CGKeyCode {
+        let code: Int = switch key {
+        case .return: kVK_Return
+        case .delete: kVK_Delete
+        case .up: kVK_UpArrow
+        case .down: kVK_DownArrow
+        case .left: kVK_LeftArrow
+        case .right: kVK_RightArrow
+        case .tab: kVK_Tab
+        case .escape: kVK_Escape
+        case .forwardDelete: kVK_ForwardDelete
+        case .space: kVK_Space
+        }
+        return CGKeyCode(code)
+    }
+
+    private static func virtualKeyCode(of key: RemoteShortcutKey) -> CGKeyCode? {
+        switch key {
+        case .named(let key): virtualKeyCode(of: key)
+        case .character(let scalar): ansiKeyCodes[scalar].map { CGKeyCode($0) }
+        }
+    }
+
+    /// The physical keys of a US keyboard, which every shortcut character names.
+    static let ansiKeyCodes: [Unicode.Scalar: Int] = [
+        "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E,
+        "f": kVK_ANSI_F, "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J,
+        "k": kVK_ANSI_K, "l": kVK_ANSI_L, "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O,
+        "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "t": kVK_ANSI_T,
+        "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X, "y": kVK_ANSI_Y,
+        "z": kVK_ANSI_Z,
+        "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4,
+        "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9,
+        "-": kVK_ANSI_Minus, "=": kVK_ANSI_Equal, "[": kVK_ANSI_LeftBracket, "]": kVK_ANSI_RightBracket,
+        "\\": kVK_ANSI_Backslash, ";": kVK_ANSI_Semicolon, "'": kVK_ANSI_Quote, ",": kVK_ANSI_Comma,
+        ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash, "`": kVK_ANSI_Grave,
+    ]
 }
 #endif

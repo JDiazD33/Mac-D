@@ -298,7 +298,7 @@ final class PairingController {
         }
         guard currentSession == nil else { channel.close(); return }
         switch channel.kind {
-        case .control, .controlV2, .controlV3: offerSession(on: channel, via: source.access)
+        case .control, .controlV2, .controlV3, .controlV4: offerSession(on: channel, via: source.access)
         case .video: acceptVideo(on: channel, via: source.access)
         default: channel.close()
         }
@@ -563,6 +563,7 @@ final class PairingController {
 
     private static func controlFormat(for kind: ChannelKind) -> PointerControlFormat {
         switch kind {
+        case .controlV4: .keyboardShortcuts
         case .controlV3: .continuousTouch
         case .controlV2: .extended
         default: .legacy

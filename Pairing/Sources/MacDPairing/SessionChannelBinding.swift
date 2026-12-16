@@ -168,7 +168,7 @@ public actor SessionChannelBinding {
         defer { if !offered { io.close() } }
 
         try Task.checkCancellation()
-        guard [.control, .controlV2, .controlV3].contains(channel.kind) else { throw PairingError.protocolViolation }
+        guard ChannelKind.sessionControlKinds.contains(channel.kind) else { throw PairingError.protocolViolation }
         let deadline = try SessionBindingWire.deadline(after: timeout)
         if case .active = state { throw PairingError.hostFailure }
         if let previous = state.id { close(sessionID: previous) }
@@ -264,7 +264,7 @@ public actor SessionChannelBinding {
         let control = AuthorizedChannelIO(channel)
         var connected = false
         defer { if !connected { control.close() } }
-        guard [.control, .controlV2, .controlV3].contains(channel.kind) else { throw PairingError.protocolViolation }
+        guard ChannelKind.sessionControlKinds.contains(channel.kind) else { throw PairingError.protocolViolation }
         let deadline = try SessionBindingWire.deadline(after: timeout)
 
         do {

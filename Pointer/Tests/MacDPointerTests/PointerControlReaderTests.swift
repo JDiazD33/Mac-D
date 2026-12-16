@@ -22,6 +22,42 @@ import Testing
     #expect(received == messages)
 }
 
+@Test func keyboardShortcutFramesRequireNegotiatedVersion() throws {
+    let messages: [PointerControlMessage] = [
+        .keyboard(.key(.tab)), .keyboard(.shortcut([.command], .character("c"))),
+        .keyboard(.text("Mañana")), .keyboard(.shortcut([.option, .shift], .named(.left))),
+        .keyboard(.key(.escape)), .keyboard(.key(.return)),
+    ]
+    var reader = PointerControlReader(format: .keyboardShortcuts)
+    var received: [PointerControlMessage] = []
+    for message in messages {
+        let bytes = try PointerControlPacket.encode(message, format: .keyboardShortcuts)
+        // Header and payload arrive in separate chunks, as they can on the wire.
+        try reader.append(bytes.prefix(3)) { received.append($0) }
+        try reader.append(bytes.dropFirst(3)) { received.append($0) }
+        #expect(throws: PointerControlPacket.Failure.unsupportedVersion(4)) {
+            try PointerControlPacket.decode(bytes, format: .continuousTouch)
+        }
+    }
+    #expect(received == messages)
+    try reader.finish()
+}
+
+@Test(arguments: [PointerControlFormat.extended, .continuousTouch])
+func olderReadersCloseOnShortcutFramesAndLaterBytes(format: PointerControlFormat) throws {
+    let version: UInt8 = format == .extended ? 2 : 3
+    let valid = try PointerControlPacket.encode(.keyboard(.key(.return)), format: format)
+    for invalid in [Data([version, 9, 0, 2, 1, 0x63]), Data([version, 4, 0, 1, 7])] {
+        var reader = PointerControlReader(format: format)
+        var received: [PointerControlMessage] = []
+        #expect(throws: PointerControlPacket.Failure.invalidHeader) {
+            try reader.append(valid + invalid + valid) { received.append($0) }
+        }
+        #expect(received == [.keyboard(.key(.return))])
+        #expect(throws: PointerControlReader.Failure.closed) { try reader.finish() }
+    }
+}
+
 @Suite
 struct PointerControlReaderTests {
     @Test func reassemblesPacketsAndPreservesControlOrder() throws {

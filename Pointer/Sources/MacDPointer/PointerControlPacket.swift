@@ -20,6 +20,7 @@ public enum PointerControlPacket {
         case invalidDelta
         case invalidPosition
         case invalidText
+        case invalidShortcut
         case unsupportedMessage
     }
 
@@ -78,17 +79,13 @@ public enum PointerControlPacket {
     }
 
     public static func encode(_ message: PointerControlMessage, format: PointerControlFormat) throws -> Data {
-        switch format {
-        case .legacy: try encode(message)
-        case .extended, .continuousTouch: try ExtendedPointerControlPacket.encode(message, format: format)
-        }
+        guard format.supportsExtendedInput else { return try encode(message) }
+        return try ExtendedPointerControlPacket.encode(message, format: format)
     }
 
     public static func decode(_ packet: Data, format: PointerControlFormat) throws -> PointerControlMessage {
-        switch format {
-        case .legacy: try decode(packet)
-        case .extended, .continuousTouch: try ExtendedPointerControlPacket.decode(packet, format: format)
-        }
+        guard format.supportsExtendedInput else { return try decode(packet) }
+        return try ExtendedPointerControlPacket.decode(packet, format: format)
     }
 
     private static func encodeDelta(_ points: Double) throws -> Int32 {
@@ -103,8 +100,18 @@ public enum PointerControlPacket {
     }
 }
 
-/// Version 2 and 3 frames start with the version, kind, and a big-endian UInt16 payload size.
+/// Version 2, 3 and 4 frames start with the version, kind, and a big-endian UInt16 payload size.
 /// Existing actions carry their complete version 1 packet as the payload, so their validation stays identical.
+///
+/// | Version | Format | Adds |
+/// | --- | --- | --- |
+/// | 2 | `.extended` | Direct clicks, composed text and the Return, Delete and arrow keys |
+/// | 3 | `.continuousTouch` | Direct touch phases (kinds 5 to 8) |
+/// | 4 | `.keyboardShortcuts` | Tab, Escape, forward delete and Space as key codes 7 to 10, and the shortcut kind |
+///
+/// A shortcut (kind 9) has a two-byte payload. The first byte holds the modifiers: ⌘ is bit 0, ⌥ bit 1,
+/// ⌃ bit 2 and ⇧ bit 3. At least one must be set. The second byte is the key. Codes 1 to 10 are the named
+/// keys of `RemoteKey`, and 0x21 to 0x7E are the lowercase ASCII characters of `RemoteShortcutKey`.
 enum ExtendedPointerControlPacket {
     static let headerSize = 4
 
@@ -117,6 +124,7 @@ enum ExtendedPointerControlPacket {
         case touchMoved = 6
         case touchEnded = 7
         case touchCancelled = 8
+        case shortcut = 9
 
         var touchPhase: DirectTouchPhase? {
             switch self {
@@ -134,6 +142,16 @@ enum ExtendedPointerControlPacket {
             case .directClick, .touchBegan, .touchMoved, .touchEnded, .touchCancelled: 16...16
             case .text: 1...RemoteKeyboardEvent.maximumTextUTF8Bytes
             case .key: 1...1
+            case .shortcut: 2...2
+            }
+        }
+
+        /// The first format that carries this kind. Earlier peers close the stream on it.
+        func isAvailable(in format: PointerControlFormat) -> Bool {
+            switch self {
+            case .touchBegan, .touchMoved, .touchEnded, .touchCancelled: format.supportsContinuousTouch
+            case .shortcut: format.supportsKeyboardShortcuts
+            default: true
             }
         }
     }
@@ -164,6 +182,12 @@ enum ExtendedPointerControlPacket {
         case .keyboard(.key(let key)):
             kind = .key
             payload = Data([key.rawValue])
+        case .keyboard(.shortcut(let modifiers, let key)):
+            guard RemoteKeyboardEvent.acceptsShortcut(modifiers, key), let code = key.wireCode else {
+                throw PointerControlPacket.Failure.invalidShortcut
+            }
+            kind = .shortcut
+            payload = Data([modifiers.rawValue, code])
         }
         var packet = Data([version(for: format), kind.rawValue])
         withUnsafeBytes(of: UInt16(payload.count).bigEndian) { packet.append(contentsOf: $0) }
@@ -191,15 +215,28 @@ enum ExtendedPointerControlPacket {
             }
             return .keyboard(.text(text))
         case .key:
-            guard let rawKey = payload.first, let key = RemoteKey(rawValue: rawKey) else {
+            guard let rawKey = payload.first, let key = RemoteKey(rawValue: rawKey),
+                  format.supportsKeyboardShortcuts || !key.requiresKeyboardShortcuts else {
                 throw PointerControlPacket.Failure.invalidHeader
             }
             return .keyboard(.key(key))
+        case .shortcut:
+            let modifiers = RemoteKeyModifiers(rawValue: payload[payload.startIndex])
+            guard let key = RemoteShortcutKey(wireCode: payload[payload.startIndex + 1]),
+                  RemoteKeyboardEvent.acceptsShortcut(modifiers, key) else {
+                throw PointerControlPacket.Failure.invalidShortcut
+            }
+            return .keyboard(.shortcut(modifiers, key))
         }
     }
 
     private static func version(for format: PointerControlFormat) -> UInt8 {
-        format == .continuousTouch ? 3 : 2
+        switch format {
+        case .legacy: 1
+        case .extended: 2
+        case .continuousTouch: 3
+        case .keyboardShortcuts: 4
+        }
     }
 
     private static func encodePosition(_ position: PointerPosition) -> Data {
@@ -222,7 +259,7 @@ enum ExtendedPointerControlPacket {
         guard packet.count >= headerSize else { throw PointerControlPacket.Failure.invalidSize }
         return try packet.withUnsafeBytes { bytes in
             guard bytes[0] == version(for: format) else { throw PointerControlPacket.Failure.unsupportedVersion(bytes[0]) }
-            guard let kind = Kind(rawValue: bytes[1]), kind.touchPhase == nil || format == .continuousTouch else {
+            guard let kind = Kind(rawValue: bytes[1]), kind.isAvailable(in: format) else {
                 throw PointerControlPacket.Failure.invalidHeader
             }
             let size = Int(UInt16(bigEndian: bytes.loadUnaligned(fromByteOffset: 2, as: UInt16.self)))

@@ -10,10 +10,14 @@ public final class PointerControlSender {
         case queueFull
         case closed
         case unsupportedMessage
+        /// Typing found no room for another key. The channel stays open: the caller drops that key.
+        case keyboardBusy
     }
 
     /// Maximum number of accepted input packets, including a write in progress.
     public static let maximumPendingInputs = 8
+    /// Slots that typing leaves free, so a burst of keys never makes a tap or click find the queue full.
+    public static let pointerInputReserve = 2
 
     private enum State {
         case waitingForPresentation
@@ -98,6 +102,11 @@ public final class PointerControlSender {
     }
 
     /// Enqueues direct touch or keyboard input in the same order as trackpad input.
+    ///
+    /// Text typed while an earlier text message still waits for the writer joins that message, so a slow
+    /// channel receives fewer and longer messages instead of a growing queue. Keys use the queue only up to
+    /// `maximumPendingInputs - pointerInputReserve` and are refused with `keyboardBusy` beyond that,
+    /// without closing the sender.
     public func enqueueExtended(_ message: PointerControlMessage) throws {
         guard message.requiresExtendedFormat, format.permits(message) else { throw Failure.unsupportedMessage }
         try enqueueMessage(message)
@@ -127,7 +136,19 @@ public final class PointerControlSender {
             )
             return
         }
+        if case .keyboard(.text(let text)) = message,
+           case .keyboard(.text(let prior))? = pending.last?.message,
+           RemoteKeyboardEvent.acceptsText(prior + text) {
+            let combined = PointerControlMessage.keyboard(.text(prior + text))
+            pending[pending.count - 1] = Input(
+                message: combined, packet: try PointerControlPacket.encode(combined, format: format)
+            )
+            return
+        }
         let inputCount = pending.count + (writingInput ? 1 : 0)
+        if case .keyboard = message, inputCount >= Self.maximumPendingInputs - Self.pointerInputReserve {
+            throw Failure.keyboardBusy
+        }
         guard inputCount < Self.maximumPendingInputs else {
             switch message {
             case .input(.move), .directTouch(.moved, _): return

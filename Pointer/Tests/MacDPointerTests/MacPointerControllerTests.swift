@@ -34,6 +34,39 @@ struct MacPointerControllerTests {
         #expect(writes.last?.location == writes[3].location)
     }
 
+    @Test func continuousTouchMovingWithoutPressPointsWithoutSelecting() throws {
+        let system = FakePointerSystem()
+        let controller = system.makeController()
+        let session = UUID()
+        let first = try #require(PointerPosition(x: 0.2, y: 0.4))
+        let second = try #require(PointerPosition(x: 0.6, y: 0.5))
+        controller.beginAuthorizedSession(session, format: .continuousTouch)
+        #expect(controller.receive(.firstPresentation, sessionID: session))
+        #expect(controller.receive(.directTouch(.moved, first), sessionID: session))
+        #expect(controller.receive(.directTouch(.moved, second), sessionID: session))
+        // Lifting a pointing finger posts nothing; a later tap still clicks.
+        #expect(!controller.receive(.directTouch(.ended, second), sessionID: session))
+        #expect(controller.receive(.directTouch(.began, second), sessionID: session))
+        #expect(controller.receive(.directTouch(.ended, second), sessionID: session))
+
+        #expect(system.batches.map { $0.map(\.type) } == [
+            [.mouseMoved], [.mouseMoved], [.mouseMoved, .leftMouseDown], [.leftMouseUp],
+        ])
+    }
+
+    @Test func quickTrackpadClicksBecomeDoubleAndTripleClicks() throws {
+        let system = FakePointerSystem()
+        let controller = system.makeController()
+        let session = UUID()
+        controller.beginAuthorizedSession(session)
+        #expect(controller.receive(.firstPresentation, sessionID: session))
+
+        for _ in 0..<4 { #expect(controller.receive(.input(.click), sessionID: session)) }
+        // Each tap posts one press at once. The fourth starts a new single click after a triple.
+        #expect(system.batches.map { $0.map(\.type) } == Array(repeating: [.leftMouseDown, .leftMouseUp], count: 4))
+        #expect(system.batches.map { $0.map(\.clickState) } == [[1, 1], [2, 2], [3, 3], [1, 1]])
+    }
+
     @Test func inputRequiresFirstPresentationFromTheActiveSession() {
         let system = FakePointerSystem()
         let controller = system.makeController()
@@ -332,10 +365,10 @@ struct MacPointerControllerTests {
         let text = "Mañana, cafe\u{0301} ☕ 👨‍👩‍👧‍👦"
         let expectedUnits = Array(text.utf16)
         let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(for: .text(text)))
-        #expect(events.down.type == .keyDown)
-        #expect(events.up.type == .keyUp)
+        try #require(events.count == 2)
+        #expect(events.map(\.type) == [.keyDown, .keyUp])
 
-        for event in [events.down, events.up] {
+        for event in events {
             var units = [UInt16](repeating: 0, count: expectedUnits.count)
             var count = 0
             event.keyboardGetUnicodeString(maxStringLength: units.count, actualStringLength: &count, unicodeString: &units)
@@ -350,16 +383,196 @@ struct MacPointerControllerTests {
             (.return, kVK_Return), (.delete, kVK_Delete),
             (.up, kVK_UpArrow), (.down, kVK_DownArrow),
             (.left, kVK_LeftArrow), (.right, kVK_RightArrow),
+            (.tab, kVK_Tab), (.escape, kVK_Escape),
+            (.forwardDelete, kVK_ForwardDelete), (.space, kVK_Space),
         ]
+        #expect(Set(expected.map(\.0)) == Set(RemoteKey.allCases))
         for (key, code) in expected {
             let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(for: .key(key)))
-            #expect(events.down.type == .keyDown)
-            #expect(events.up.type == .keyUp)
-            for event in [events.down, events.up] {
+            try #require(events.count == 2)
+            #expect(events.map(\.type) == [.keyDown, .keyUp])
+            for event in events {
                 #expect(event.getIntegerValueField(.keyboardEventKeycode) == Int64(code))
                 #expect(event.flags.isEmpty)
             }
         }
+    }
+
+    @Test func shortcutEventsPressModifiersAroundTheKeyAndReleaseThemInReverse() throws {
+        let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(for: .shortcut([.command], .character("c"))))
+        #expect(events.map(\.type) == [.flagsChanged, .keyDown, .keyUp, .flagsChanged])
+        #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [
+            Int64(kVK_Command), Int64(kVK_ANSI_C), Int64(kVK_ANSI_C), Int64(kVK_Command),
+        ])
+        #expect(events.map(\.flags) == [.maskCommand, .maskCommand, .maskCommand, []])
+
+        // Every modifier is pressed in a fixed order with the flags of the ones already held,
+        // and released in the opposite order, so the last event leaves no flag behind.
+        let all = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(
+            for: .shortcut([.shift, .control, .option, .command], .character("z"))
+        ))
+        let command: CGEventFlags = .maskCommand
+        let option = command.union(.maskAlternate)
+        let control = option.union(.maskControl)
+        let shift = control.union(.maskShift)
+        #expect(all.map(\.type) == [
+            .flagsChanged, .flagsChanged, .flagsChanged, .flagsChanged, .keyDown, .keyUp,
+            .flagsChanged, .flagsChanged, .flagsChanged, .flagsChanged,
+        ])
+        #expect(all.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [
+            Int64(kVK_Command), Int64(kVK_Option), Int64(kVK_Control), Int64(kVK_Shift),
+            Int64(kVK_ANSI_Z), Int64(kVK_ANSI_Z),
+            Int64(kVK_Shift), Int64(kVK_Control), Int64(kVK_Option), Int64(kVK_Command),
+        ])
+        #expect(all.map(\.flags) == [command, option, control, shift, shift, shift, control, option, command, []])
+        #expect(all.last?.flags.isEmpty == true)
+    }
+
+    @Test func appWindowsSendsOnlyControlDownThroughTheAuthorizedStream() throws {
+        let system = FakePointerSystem()
+        let controller = system.makeController()
+        let session = UUID()
+        controller.beginAuthorizedSession(session, format: .keyboardShortcuts)
+        let messages: [PointerControlMessage] = [.firstPresentation, .keyboard(.appWindows)]
+        for message in messages {
+            let frame = try PointerControlPacket.encode(message, format: .keyboardShortcuts)
+            try controller.receiveControlBytes(frame, sessionID: session)
+        }
+        #expect(system.keyboardActions == [.shortcut(.control, .named(.down))])
+        let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(for: .appWindows))
+        #expect(events.map(\.type) == [.flagsChanged, .keyDown, .keyUp, .flagsChanged])
+        #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } ==
+            [kVK_Control, kVK_DownArrow, kVK_DownArrow, kVK_Control].map(Int64.init))
+        #expect(events.map(\.flags) == [.maskControl, .maskControl, .maskControl, []])
+    }
+
+    @Test func shortcutKeysUseNamedKeyCodesAndTheFlagsOfAHardwareKeyboard() throws {
+        let named: [(RemoteKey, Int, CGEventFlags)] = [
+            (.tab, kVK_Tab, []), (.escape, kVK_Escape, []), (.space, kVK_Space, []),
+            (.return, kVK_Return, []), (.delete, kVK_Delete, []),
+            (.forwardDelete, kVK_ForwardDelete, .maskSecondaryFn),
+            (.left, kVK_LeftArrow, [.maskNumericPad, .maskSecondaryFn]),
+            (.right, kVK_RightArrow, [.maskNumericPad, .maskSecondaryFn]),
+            (.up, kVK_UpArrow, [.maskNumericPad, .maskSecondaryFn]),
+            (.down, kVK_DownArrow, [.maskNumericPad, .maskSecondaryFn]),
+        ]
+        for (key, code, intrinsic) in named {
+            let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(
+                for: .shortcut([.option], .named(key))
+            ))
+            try #require(events.count == 4)
+            #expect(events[0].flags == .maskAlternate)
+            for event in events[1...2] {
+                #expect(event.getIntegerValueField(.keyboardEventKeycode) == Int64(code))
+                #expect(event.flags == CGEventFlags.maskAlternate.union(intrinsic))
+            }
+            #expect(events.map(\.type) == [.flagsChanged, .keyDown, .keyUp, .flagsChanged])
+            #expect(events[3].flags.isEmpty)
+        }
+    }
+
+    @Test func everyShortcutCharacterMapsToItsUSKeyCode() throws {
+        let expected: [Character: Int] = [
+            "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F,
+            "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L,
+            "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R,
+            "s": kVK_ANSI_S, "t": kVK_ANSI_T, "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X,
+            "y": kVK_ANSI_Y, "z": kVK_ANSI_Z,
+            "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4,
+            "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9,
+            "-": kVK_ANSI_Minus, "=": kVK_ANSI_Equal, "[": kVK_ANSI_LeftBracket, "]": kVK_ANSI_RightBracket,
+            "\\": kVK_ANSI_Backslash, ";": kVK_ANSI_Semicolon, "'": kVK_ANSI_Quote, ",": kVK_ANSI_Comma,
+            ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash, "`": kVK_ANSI_Grave,
+        ]
+        #expect(Set(expected.keys.compactMap { $0.unicodeScalars.first }) == RemoteShortcutKey.supportedCharacters)
+        #expect(Set(expected.values).count == expected.count)
+        for (character, code) in expected {
+            let scalar = try #require(character.unicodeScalars.first)
+            let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(
+                for: .shortcut([.control], .character(scalar))
+            ))
+            #expect(events[1].getIntegerValueField(.keyboardEventKeycode) == Int64(code), "\(character)")
+            #expect(events[1].flags == .maskControl)
+        }
+        for invalid: RemoteKeyboardEvent in [
+            .shortcut([], .character("c")), .shortcut([.command], .character("C")),
+            .shortcut([.command], .character("ñ")), .shortcut(RemoteKeyModifiers(rawValue: 0x40), .named(.tab)),
+        ] {
+            #expect(MacPointerController.makeCoreGraphicsKeyboardEvents(for: invalid) == nil)
+        }
+    }
+
+    @Test func shortcutsNeedTheShortcutFormatTheFirstFrameAndCurrentPermission() throws {
+        let system = FakePointerSystem()
+        let controller = system.makeController()
+        let copy = RemoteKeyboardEvent.shortcut([.command], .character("c"))
+        let tab = RemoteKeyboardEvent.key(.tab)
+
+        for format in [PointerControlFormat.legacy, .extended, .continuousTouch] {
+            let session = UUID()
+            controller.beginAuthorizedSession(session, format: format)
+            #expect(controller.receive(.firstPresentation, sessionID: session))
+            #expect(!controller.receive(.keyboard(copy), sessionID: session))
+            #expect(!controller.receive(.keyboard(tab), sessionID: session))
+        }
+        #expect(system.keyboardActions.isEmpty)
+
+        let session = UUID()
+        controller.beginAuthorizedSession(session, format: .keyboardShortcuts)
+        #expect(!controller.receive(.keyboard(copy), sessionID: session))
+        #expect(controller.receive(.firstPresentation, sessionID: session))
+        system.hasPermission = false
+        #expect(!controller.receive(.keyboard(copy), sessionID: session))
+        system.hasPermission = true
+        #expect(controller.receive(.keyboard(copy), sessionID: session))
+        #expect(controller.receive(.keyboard(tab), sessionID: session))
+        #expect(controller.receive(.keyboard(.key(.return)), sessionID: session))
+        #expect(controller.receive(.keyboard(.text("ñ")), sessionID: session))
+        #expect(!controller.receive(.keyboard(.shortcut([], .character("c"))), sessionID: session))
+        #expect(!controller.receive(.keyboard(.shortcut([.command], .character("C"))), sessionID: session))
+        system.onPermissionCheck = { controller.endSession(session) }
+        #expect(!controller.receive(.keyboard(copy), sessionID: session))
+        #expect(system.keyboardActions == [copy, tab, .key(.return), .text("ñ")])
+    }
+
+    @Test func versionFourControlBytesDeliverShortcutsInOrderAndOlderSessionsRejectThem() throws {
+        let system = FakePointerSystem()
+        let controller = system.makeController()
+        let session = UUID()
+        let messages: [PointerControlMessage] = [
+            .firstPresentation, .keyboard(.text("a")), .keyboard(.shortcut([.command], .character("a"))),
+            .keyboard(.key(.escape)), .keyboard(.shortcut([.option, .shift], .named(.left))),
+            .keyboard(.text("b")),
+        ]
+        let frames = try messages.map { try PointerControlPacket.encode($0, format: .keyboardShortcuts) }
+        let stream = frames.reduce(Data(), +)
+        controller.beginAuthorizedSession(session, format: .keyboardShortcuts)
+        // Split inside the second shortcut frame, as a network chunk can.
+        let cut = frames[..<4].reduce(0) { $0 + $1.count } + 3
+        #expect(try controller.receiveControlBytes(stream.prefix(cut), sessionID: session))
+        #expect(try !controller.receiveControlBytes(stream.dropFirst(cut), sessionID: session))
+        #expect(system.keyboardActions == [
+            .text("a"), .shortcut([.command], .character("a")), .key(.escape),
+            .shortcut([.option, .shift], .named(.left)), .text("b"),
+        ])
+
+        // A session that negotiated version 3 treats a version 4 frame as a protocol error.
+        let older = UUID()
+        controller.beginAuthorizedSession(older, format: .continuousTouch)
+        #expect(throws: PointerControlPacket.Failure.unsupportedVersion(4)) {
+            try controller.receiveControlBytes(frames[2], sessionID: older)
+        }
+        #expect(system.keyboardActions.count == 5)
+    }
+
+    @Test func aShortcutWithTwoModifiersBuildsSixEvents() throws {
+        let events = try #require(MacPointerController.makeCoreGraphicsKeyboardEvents(
+            for: .shortcut([.command, .shift], .character("4"))
+        ))
+        #expect(events.count == 6)
+        #expect(events.filter { $0.type == .keyDown }.count == 1)
+        #expect(events.filter { $0.type == .keyUp }.count == 1)
+        #expect(events.filter { $0.type == .flagsChanged }.count == 4)
     }
 
     @Test func endingOrReplacingTheSessionRejectsLateInput() {
