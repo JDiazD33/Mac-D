@@ -3,6 +3,12 @@ import CoreVideo
 
 /// Adapts capture samples to H.264 on the capture output's serial queue.
 final class ScreenFrameEncoder {
+    /// Longest time between keyframes. The stream is ordered and reliable, so a keyframe only matters
+    /// when the decoder drops a frame, which freezes the picture until the next one. A decode error ends
+    /// the session instead, and a new session always starts with a keyframe. A keyframe is far larger than
+    /// the median frame and stalls the frames behind it for a few round trips, so they are kept rare.
+    static let keyFrameInterval = CMTime(value: 10, timescale: 1)
+
     private struct ActiveEncoder {
         let width: Int32
         let height: Int32
@@ -51,9 +57,9 @@ final class ScreenFrameEncoder {
             ? duration
             : defaultDuration
         lastSubmittedTime = timestamp
-        // Some real-time encoders otherwise use an infinite GOP. After a decoder drop, the
-        // next desktop change must be independently decodable within two seconds of capture.
-        let needsKeyFrame = lastKeyFrameTime.map { CMTimeSubtract(timestamp, $0) >= CMTime(value: 2, timescale: 1) } ?? true
+        // The encoder never starts a keyframe by itself. After a decoder drop, the next desktop
+        // change must be independently decodable within `keyFrameInterval` of the last keyframe.
+        let needsKeyFrame = lastKeyFrameTime.map { CMTimeSubtract(timestamp, $0) >= Self.keyFrameInterval } ?? true
         guard let unit = try encoder.encode(
             image,
             presentationTimeStamp: timestamp,

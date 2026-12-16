@@ -258,7 +258,7 @@ enum PairingTLS {
         sec_protocol_options_set_verify_block(options, { _, trust, complete in
             complete(leafFingerprint(of: trust) != nil)
         }, DispatchQueue(label: "com.macd.pairing.verify"))
-        return NWParameters(tls: tls, tcp: tcpOptions())
+        return makeParameters(tls: tls)
     }
 
     static func clientParameters(
@@ -285,7 +285,19 @@ enum PairingTLS {
             recorder.record(fingerprint.map(PeerRecorder.Presentation.fingerprint) ?? .unsupported)
             complete(fingerprint.map(expected.contains) ?? false)
         }, DispatchQueue(label: "com.macd.pairing.verify"))
-        return NWParameters(tls: tls, tcp: tcpOptions())
+        return makeParameters(tls: tls)
+    }
+
+    /// Wi-Fi gives each connection a WMM access category from its service class. A session is live video
+    /// plus the pointer input that steers it, so it asks for the video category instead of best effort. The
+    /// Mac accepts every channel on one listener and cannot tell them apart before the first message, so one
+    /// class covers all of them; the pairing and control connections carry so little that it does not matter.
+    static let serviceClass = NWParameters.ServiceClass.interactiveVideo
+
+    private static func makeParameters(tls: NWProtocolTLS.Options) -> NWParameters {
+        let parameters = NWParameters(tls: tls, tcp: tcpOptions())
+        parameters.serviceClass = serviceClass
+        return parameters
     }
 
     /// Seconds of silence before the first probe, between probes, and unanswered probes before the

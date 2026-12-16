@@ -38,6 +38,9 @@ public final class H264Decoder {
     }
 
     /// Returns a read-only 420v image, or nil while waiting for a keyframe or after a drop.
+    /// A drop resets the decoder, so the picture stays frozen until the sender's next keyframe, which
+    /// arrives within `ScreenFrameEncoder.keyFrameInterval`. A thrown error resets it too, and
+    /// `VideoReceivePipeline` then closes the stream.
     public func decode(_ unit: H264AccessUnit) throws -> CVPixelBuffer? {
         do {
             return try decodeFrame(unit)

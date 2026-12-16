@@ -80,6 +80,47 @@ struct PairingTransportTests {
         #expect(PairingTLS.keepaliveIdle + PairingTLS.keepaliveInterval * PairingTLS.keepaliveCount <= 60)
     }
 
+    @Test("Both sides ask Wi-Fi for the video service class instead of best effort")
+    func videoServiceClass() throws {
+        let identity = try DeviceIdentity.ephemeral()
+        let parameters = [
+            PairingHost.listenerParameters(for: identity),
+            PairingTLS.clientParameters(identity: identity, expecting: makeFingerprint(), recorder: PeerRecorder()),
+            PairingTLS.clientParameters(identity: identity, expecting: [makeFingerprint(1), makeFingerprint(2)], recorder: PeerRecorder())
+        ]
+        for parameters in parameters {
+            #expect(parameters.serviceClass == PairingTLS.serviceClass)
+        }
+        #expect(PairingTLS.serviceClass == .interactiveVideo)
+    }
+
+    @Test("A connection the host accepts inherits the listener's service class, which is how video gets it")
+    func acceptedConnectionsKeepTheServiceClass() async throws {
+        let hostIdentity = try DeviceIdentity.ephemeral()
+        let parameters = PairingHost.listenerParameters(for: hostIdentity)
+        parameters.requiredInterfaceType = .loopback
+        let listener = try NWListener(using: parameters, on: .any)
+        let accepted = Mutex<[NWConnection]>([])
+        listener.newConnectionHandler = { connection in
+            accepted.withLock { $0.append(connection) }
+            connection.start(queue: DispatchQueue(label: "com.macd.tests.service-class"))
+        }
+        let port = try await startListener(listener)
+        defer {
+            listener.cancel()
+            for connection in accepted.withLock({ $0 }) { connection.cancel() }
+        }
+
+        let client = try await openRawConnection(
+            to: .hostPort(host: "127.0.0.1", port: port),
+            expecting: hostIdentity.fingerprint,
+            as: try DeviceIdentity.ephemeral()
+        )
+        defer { client.cancel() }
+        #expect(client.connection.parameters.serviceClass == .interactiveVideo)
+        #expect(accepted.withLock { $0.map(\.parameters.serviceClass) } == [.interactiveVideo])
+    }
+
     @Test("The host speaks TLS 1.3 only")
     func hostRequiresTLS13() async throws {
         let mac = try await LoopbackHost.start()

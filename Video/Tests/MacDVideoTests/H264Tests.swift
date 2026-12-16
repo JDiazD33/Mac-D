@@ -6,14 +6,19 @@ import Foundation
 import ScreenCaptureKit
 import Synchronization
 import Testing
+import VideoToolbox
 @testable import MacDVideo
 
 @Suite(.serialized)
 struct H264Tests {
     private let duration = CMTime(value: 1, timescale: 30)
 
-    @Test func roundTripIncludesParameterSetsAndDecodesAFrame() throws {
-        let encoder = try H264Encoder(width: 128, height: 96)
+    @Test(arguments: [true, false])
+    func roundTripIncludesParameterSetsAndDecodesAFrame(prefersLowLatency: Bool) throws {
+        let encoder = try H264Encoder(
+            width: 128, height: 96, framesPerSecond: 30, bitRate: 3_000_000, prefersLowLatency: prefersLowLatency
+        )
+        #expect(!encoder.usesLowLatencyRateControl || prefersLowLatency)
         let frame = try syntheticFrame(width: 128, height: 96, gray: 24)
         let accessUnit = try #require(try encoder.encode(
             frame,
@@ -44,6 +49,47 @@ struct H264Tests {
         let darkLuma = try centerLuma(of: image)
         let brightLuma = try centerLuma(of: brightImage)
         #expect(brightLuma >= darkLuma + 100)
+    }
+
+    @Test func lowLatencyRateControlIsUsedWhereTheMachineOffersIt() throws {
+        // A bare session with the same specification says what this machine can do. The encoder must
+        // not fall back silently when it can: that would undo the smaller keyframes and faster encodes.
+        let specification = [kVTVideoEncoderSpecification_EnableLowLatencyRateControl as String: true] as CFDictionary
+        var probe: VTCompressionSession?
+        let status = VTCompressionSessionCreate(
+            allocator: nil, width: 1_920, height: 1_080, codecType: kCMVideoCodecType_H264,
+            encoderSpecification: specification, imageBufferAttributes: nil, compressedDataAllocator: nil,
+            outputCallback: nil, refcon: nil, compressionSessionOut: &probe
+        )
+        if let probe { VTCompressionSessionInvalidate(probe) }
+
+        let encoder = try H264Encoder(width: 1_920, height: 1_080)
+        #expect(encoder.usesLowLatencyRateControl == (status == noErr))
+        let fallback = try H264Encoder(
+            width: 1_920, height: 1_080, framesPerSecond: 30, bitRate: 3_000_000, prefersLowLatency: false
+        )
+        #expect(!fallback.usesLowLatencyRateControl)
+    }
+
+    @Test(arguments: [true, false])
+    func encoderNeverStartsKeyFramesOnItsOwn(prefersLowLatency: Bool) throws {
+        let encoder = try H264Encoder(
+            width: 128, height: 96, framesPerSecond: 30, bitRate: 3_000_000, prefersLowLatency: prefersLowLatency
+        )
+        let dark = try syntheticFrame(width: 128, height: 96, gray: 24)
+        let bright = try syntheticFrame(width: 128, height: 96, gray: 220)
+        var keyFrames = 0
+        // Longer than the 120 frames after which the generic hardware encoder starts a GOP unless told not to.
+        for index in 0..<300 {
+            let unit = try encoder.encode(
+                index.isMultiple(of: 2) ? dark : bright,
+                presentationTimeStamp: CMTime(value: Int64(index), timescale: 30),
+                duration: duration,
+                forceKeyFrame: index == 0
+            )
+            if unit?.isKeyFrame == true { keyFrames += 1 }
+        }
+        #expect(keyFrames == 1)
     }
 
     @Test func decoderWaitsForSyncAndAcceptsDifferentDimensions() throws {
@@ -150,11 +196,34 @@ struct H264Tests {
         let first = try syntheticFrame(width: 128, height: 96, gray: 24)
         let next = try syntheticFrame(width: 128, height: 96, gray: 208)
         _ = try #require(try bridge.encode(screenSample(image: first, timestamp: .zero, frameDuration: duration)))
-        let changed = try screenSample(image: next, timestamp: CMTime(value: 2, timescale: 1), frameDuration: duration)
+        let changed = try screenSample(
+            image: next, timestamp: ScreenFrameEncoder.keyFrameInterval, frameDuration: duration
+        )
         let refresh = try #require(try bridge.encode(changed))
         #expect(refresh.isKeyFrame)
         let image = try #require(try H264Decoder().decode(refresh))
         #expect(try centerLuma(of: image) > 140)
+    }
+
+    @Test func keyFramesRepeatOnlyOncePerInterval() throws {
+        let bridge = try ScreenFrameEncoder(framesPerSecond: 30)
+        let dark = try syntheticFrame(width: 128, height: 96, gray: 24)
+        let bright = try syntheticFrame(width: 128, height: 96, gray: 220)
+        let decoder = H264Decoder()
+        var keyFrameSeconds: [Double] = []
+        // Eleven seconds of a changing desktop. The old two-second schedule would give six keyframes.
+        for index in 0...330 {
+            let sample = try screenSample(
+                image: index.isMultiple(of: 2) ? dark : bright,
+                timestamp: CMTime(value: Int64(index), timescale: 30),
+                frameDuration: duration
+            )
+            guard let unit = try bridge.encode(sample) else { continue }
+            if unit.isKeyFrame { keyFrameSeconds.append(unit.presentationTimeStamp.seconds) }
+            // The long GOP must stay decodable from its keyframe to the end.
+            #expect(try decoder.decode(unit) != nil)
+        }
+        #expect(keyFrameSeconds == [0, ScreenFrameEncoder.keyFrameInterval.seconds])
     }
 
     @Test func earlyCaptureFrameIsDeliveredFirstAfterActivation() throws {
