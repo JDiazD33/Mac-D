@@ -629,8 +629,10 @@ final class PairingController {
     // MARK: Permissions and availability
 
     func refreshPermissions() {
+        // macOS caches the screen recording answer for the life of the process: a grant made
+        // while Mac D is open only shows up after a relaunch. Accessibility is read live.
         canCaptureScreen = CGPreflightScreenCaptureAccess()
-        canPublishEvents = CGPreflightPostEventAccess()
+        canPublishEvents = CGPreflightPostEventAccess() || AXIsProcessTrusted()
         if !canPublishEvents, let session = currentSession {
             pointer.cancelDirectTouch(sessionID: session.channels.id)
         }

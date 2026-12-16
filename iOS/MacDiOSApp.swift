@@ -347,23 +347,27 @@ private struct SetupView: View {
     @State private var enteringAddress = false
     @State private var failedToForgetAddress = false
 
+    private var savedMacs: [PairedDevice] { pairing.pairedMacs.filter { $0.directAddress != nil } }
+    private var hasRows: Bool { !discovery.macs.isEmpty || !savedMacs.isEmpty }
+
     var body: some View {
         NavigationStack {
             discoveryContent
                 .navigationTitle("Mac D")
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Por dirección") { enteringAddress = true }
+                        if hasRows { remoteButton }
                     }
                 }
                 .navigationDestination(isPresented: $enteringAddress) {
-                    DirectAddressForm { address in
+                    DirectAddressForm(onScan: pairing.open) { address in
                         let assigned = pairing.savedMac(at: address)
                         pairing.open(DiscoveredMac(address: address, name: assigned?.name))
                     }
                 }
         }
-        .sheet(item: Binding(get: { pairing.target }, set: { if $0 == nil { pairing.close() } })) { mac in
+        .sheet(item: Binding(get: { pairing.target }, set: { if $0 == nil { pairing.close() } }),
+               onDismiss: { enteringAddress = false }) { mac in
             PairingSheet(model: pairing, mac: mac)
                 .presentationCompactAdaptation(horizontal: .automatic, vertical: .fullScreenCover)
         }
@@ -406,8 +410,8 @@ private struct SetupView: View {
     @ViewBuilder
     private var discoveryContent: some View {
         let macs = discovery.macs
-        let saved = pairing.pairedMacs.filter { $0.directAddress != nil }
-        if macs.isEmpty && saved.isEmpty {
+        let saved = savedMacs
+        if !hasRows {
             GeometryReader { geometry in
                 ScrollView {
                     discoveryStatus
@@ -418,7 +422,7 @@ private struct SetupView: View {
         } else {
             List {
                 if !saved.isEmpty {
-                    Section("Direcciones guardadas") {
+                    Section("Macs guardadas") {
                         ForEach(saved) { device in
                             if let address = device.directAddress {
                                 savedMacRow(device, at: address)
@@ -445,19 +449,22 @@ private struct SetupView: View {
         case .idle:
             statusView(
                 "Encuentra tu Mac",
-                systemImage: "laptopcomputer",
-                message: "En el mismo Wi‑Fi, abre Mac D en tu Mac y elige «Hacer visible». Desde otro Wi‑Fi, usa «Por dirección» con ambos equipos en la misma VPN."
+                systemImage: "laptopcomputer.and.iphone",
+                message: "Conecta ambos equipos al mismo Wi‑Fi. En la barra de menús de tu Mac, abre Mac D y activa «Misma red»."
             ) {
                 searchButton("Buscar Macs")
             }
         case .searching:
-            ProgressView("Buscando Macs…")
-                .padding()
+            VStack(spacing: 16) {
+                ProgressView("Buscando Macs…")
+                if !hasRows { remoteButton }
+            }
+            .padding()
         case .ready:
             statusView(
                 "Aún no hay Macs visibles",
                 systemImage: "magnifyingglass",
-                message: "Comprueba que ambos equipos estén en la misma red y que Mac D esté visible. Desde otro Wi‑Fi, usa «Por dirección» con ambos equipos en la misma VPN."
+                message: "Comprueba que ambos equipos estén en el mismo Wi‑Fi y activa «Misma red» en el menú de Mac D de la Mac."
             ) {
                 searchButton("Volver a buscar")
             }
@@ -544,6 +551,11 @@ private struct SetupView: View {
         }
     }
 
+    private var remoteButton: some View {
+        Button("Desde otra red", systemImage: "globe") { enteringAddress = true }
+            .labelStyle(.titleAndIcon)
+    }
+
     private func searchButton(_ title: LocalizedStringKey) -> some View {
         Button(title, action: discovery.restart)
             .buttonStyle(.borderedProminent)
@@ -556,41 +568,118 @@ private struct SetupView: View {
         @ViewBuilder actions: () -> Actions
     ) -> some View {
         ContentUnavailableView {
-            Label(title, systemImage: systemImage)
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: systemImage)
+                    .foregroundStyle(.linearGradient(colors: [.teal, .indigo], startPoint: .topLeading,
+                                                     endPoint: .bottomTrailing))
+            }
         } description: {
             Text(message)
         } actions: {
-            actions()
+            VStack(spacing: 14) {
+                actions()
+                if !hasRows { remoteButton }
+            }
+            .controlSize(.large)
         }
     }
 }
 
 private struct DirectAddressForm: View {
+    let onScan: (DirectPairingCode) -> Void
     let onContinue: (DirectAddress) -> Void
+    @State private var scanning = false
+    @State private var rejected = false
     @State private var input = ""
     @FocusState private var editing: Bool
 
     var body: some View {
-        Form {
-            Section {
-                TextField("IP o nombre DNS de la Mac", text: $input)
-                    .textContentType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.continue)
-                    .focused($editing)
-                    .onSubmit(continueWithAddress)
-                Button("Continuar", action: continueWithAddress)
-                    .disabled(DirectAddress(input) == nil)
-            } header: {
-                Text("Dirección de la Mac")
-            } footer: {
-                Text("En la Mac, activa «Acceso por dirección» en Mac D. Usa la IP que aparece allí o el nombre DNS de la Mac en tu VPN. Si omites el puerto, Mac D usa el \(String(DirectAddress.defaultPort)).")
+        Group {
+            if scanning {
+                QRCodeScannerView(codeRejected: rejected, rejectionMessage: "Usa el QR de «Desde otra red» de la Mac.") { text in
+                    guard scanning else { return }
+                    guard let code = DirectPairingCode(string: text) else {
+                        rejected = true
+                        return
+                    }
+                    scanning = false
+                    onScan(code)
+                }
+                .navigationTitle("Escanear QR")
+                .navigationBarBackButtonHidden()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancelar") { scanning = false }
+                    }
+                }
+            } else {
+                instructions
+                    .navigationTitle("Desde otra red")
             }
         }
-        .navigationTitle("Por dirección")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var instructions: some View {
+        Form {
+            Section {
+                step("Conecta los dos equipos", icon: "1.circle.fill",
+                     detail: "Activa Tailscale con la misma cuenta en la Mac y el iPhone. Así podrás usar datos móviles u otro Wi‑Fi.")
+                Link("Cómo configurar Tailscale", destination: URL(string: "https://tailscale.com/docs/how-to/quickstart")!)
+            }
+
+            Section {
+                step("Escanea el código de tu Mac", icon: "2.circle.fill",
+                     detail: "En el menú de Mac D de tu Mac, elige «Desde otra red». Activa el acceso y pulsa «Mostrar QR».")
+                Button {
+                    editing = false
+                    rejected = false
+                    scanning = true
+                } label: {
+                    Label("Escanear QR", systemImage: "qrcode.viewfinder")
+                        .labelStyle(.titleAndIcon)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            } footer: {
+                Text("Hazlo antes de salir. Después, elige tu Mac en «Macs guardadas» con la VPN activa.")
+            }
+
+            Section {
+                DisclosureGroup("Introducir dirección manualmente") {
+                    TextField("IP o nombre DNS de la Mac", text: $input)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.continue)
+                        .focused($editing)
+                        .onSubmit(continueWithAddress)
+                    Text("Usa la dirección que muestra la Mac o su nombre en tu VPN privada. El puerto predeterminado es \(String(DirectAddress.defaultPort)).")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button("Continuar", action: continueWithAddress)
+                        .disabled(DirectAddress(input) == nil)
+                }
+            }
+        }
+    }
+
+    private func step(_ title: LocalizedStringKey, icon: String, detail: LocalizedStringKey) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: icon)
+                .font(.title3)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.headline)
+                Text(detail).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private func continueWithAddress() {
@@ -629,6 +718,7 @@ struct DiscoveredMac: Identifiable, Equatable {
     let id: NWEndpoint
     let name: String
     let directAddress: DirectAddress?
+    let expectedFingerprint: IdentityFingerprint?
 
     init?(endpoint: NWEndpoint) {
         guard case .service(let advertisedName, _, _, _) = endpoint else { return nil }
@@ -640,9 +730,11 @@ struct DiscoveredMac: Identifiable, Equatable {
         id = endpoint
         name = displayName
         directAddress = nil
+        expectedFingerprint = nil
     }
 
-    init(address: DirectAddress, name: String? = nil) {
+    init(address: DirectAddress, name: String? = nil, expectedFingerprint: IdentityFingerprint? = nil) {
+        self.expectedFingerprint = expectedFingerprint
         id = address.endpoint
         self.name = name ?? address.description
         directAddress = address

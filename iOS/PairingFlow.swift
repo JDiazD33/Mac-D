@@ -149,6 +149,21 @@ final class PairingModel {
         reconcile()
     }
 
+    /// Never send an invitation to a known Mac just to add a new route.
+    func open(_ code: DirectPairingCode) {
+        let destination = code.destination(among: pairedMacs)
+        let name: String? = if case .verify(let device) = destination { device.name } else { nil }
+        let mac = DiscoveredMac(address: code.address, name: name, expectedFingerprint: code.invitation.hostFingerprint)
+        open(mac)
+        // If the keychain is unavailable, the overview handles retry. Never assume a new pairing.
+        guard loadedDirectory else { return }
+        switch destination {
+        case .verify: break // reconcile() checks the saved identity at the scanned address.
+        case .pair: pair(with: code.invitation, at: mac)
+        case .addressInUse: step = .failed(.addressInUse)
+        }
+    }
+
     /// Dismisses the sheet and stops the running task. The last step stays, so the sheet does not change while it slides away.
     func close() {
         cancelRun()
@@ -257,8 +272,13 @@ final class PairingModel {
     /// Receives every string the scanner reads. Strings that are not Mac D codes keep the scanner open.
     func handleScan(_ string: String) {
         guard case .scanning = step, let target else { return }
-        guard let code = PairingCode(string: string) else {
+        // This scanner already has a destination. A QR may supply an invitation but cannot redirect it.
+        guard let code = PairingCode(string: string) ?? DirectPairingCode(string: string)?.invitation else {
             step = .scanning(codeRejected: true)
+            return
+        }
+        if let expected = target.expectedFingerprint, expected != code.hostFingerprint {
+            step = .failed(PairingFailure.pairing(.identityMismatch).at(target))
             return
         }
         if let address = target.directAddress, let assigned = savedMac(at: address),
@@ -554,14 +574,19 @@ final class PairingModel {
         pairedMacs.first { $0.directAddress == address }
     }
 
-    func saveAddress(of mac: DiscoveredMac, for device: PairedDevice) async {
+    func saveAddress(of mac: DiscoveredMac, for device: PairedDevice, thenConnect: Bool = false) async {
         guard let address = mac.directAddress, case .trusted(let verified) = standing(of: mac),
-              verified.fingerprint == device.fingerprint, !isSavingAddress else { return }
+              target == mac, verified.fingerprint == device.fingerprint, !isSavingAddress else { return }
+        let generation = generation
         isSavingAddress = true
         addressSaveFailed = false
         defer { isSavingAddress = false }
         do {
             apply(try await directory.saveAddress(address, for: verified))
+            if thenConnect, generation == self.generation, target == mac, case .overview = step,
+               case .trusted(let current) = standing(of: mac), current.fingerprint == verified.fingerprint {
+                connect(to: verified)
+            }
         } catch {
             if target?.id == mac.id { addressSaveFailed = true }
         }
@@ -594,7 +619,11 @@ final class PairingModel {
     /// A saved TCP destination pins its associated Mac. A new destination can prove any paired identity.
     /// For Bonjour, the advertised name narrows the search.
     private func candidates(for mac: DiscoveredMac) -> [PairedDevice] {
-        if let address = mac.directAddress { return PairedMacDirectory.candidates(at: address, among: pairedMacs) }
+        if let address = mac.directAddress {
+            let candidates = PairedMacDirectory.candidates(at: address, among: pairedMacs)
+            guard let expected = mac.expectedFingerprint else { return candidates }
+            return candidates.filter { $0.fingerprint == expected }
+        }
         return pairedMacs.filter { $0.name == mac.name }
     }
 
@@ -808,7 +837,7 @@ struct PairingFailure: Error, Equatable {
     func at(_ mac: DiscoveredMac) -> PairingFailure {
         guard mac.directAddress != nil else { return self }
         if self == .connectionFailed || self == .unverifiable || self == .timedOut {
-            return PairingFailure(title: title, message: "Comprueba la dirección, la conexión de ambos equipos a la VPN y que esté activo «Acceso por dirección» en Mac D.")
+            return PairingFailure(title: title, message: "Comprueba que la Mac esté despierta y que «Desde otra red» siga activo. Si estás fuera de casa, conecta la VPN en ambos equipos.")
         }
         if self == Self.pairing(.identityMismatch) {
             return PairingFailure(symbol: symbol, title: title, message: "Comprueba la dirección de la Mac y vuelve a escanear su código.")
@@ -1094,20 +1123,31 @@ struct PairingSheet: View {
             header("Emparejada", symbol: "checkmark.seal.fill")
             if mac.directAddress != nil { Text(verbatim: device.name).font(.headline) }
             fingerprint(device)
-            primaryButton("Conectar") { model.connect(to: device) }
             if let address = mac.directAddress, model.savedMac(at: address)?.fingerprint != device.fingerprint {
-                secondaryButton("Guardar dirección") {
-                    Task { await model.saveAddress(of: mac, for: device) }
+                primaryButton("Guardar y conectar") {
+                    Task { await model.saveAddress(of: mac, for: device, thenConnect: true) }
                 }
                 .disabled(model.isSavingAddress)
+                Menu("Más opciones", systemImage: "ellipsis.circle") {
+                    Button("Guardar sin conectar", systemImage: "bookmark") {
+                        Task { await model.saveAddress(of: mac, for: device) }
+                    }
+                    Button("Conectar sin guardar", systemImage: "arrow.right") { model.connect(to: device) }
+                    Button("Volver a emparejar", systemImage: "qrcode.viewfinder", action: model.startScanning)
+                }
+                .disabled(model.isSavingAddress)
+                .frame(maxWidth: .infinity)
                 if model.addressSaveFailed {
                     Text("No se pudo guardar la dirección. Vuelve a intentarlo.")
                         .foregroundStyle(.secondary)
                 }
-            } else if mac.directAddress != nil {
-                Text("Dirección guardada").foregroundStyle(.secondary)
+            } else {
+                primaryButton("Conectar") { model.connect(to: device) }
+                if mac.directAddress != nil {
+                    Text("Dirección guardada").foregroundStyle(.secondary)
+                }
+                secondaryButton("Volver a emparejar", action: model.startScanning)
             }
-            secondaryButton("Volver a emparejar", action: model.startScanning)
 
         case .checking, .unreachable:
             header("Por verificar", symbol: "questionmark.circle", symbolColor: .secondary)
@@ -1126,7 +1166,11 @@ struct PairingSheet: View {
 
         case .mismatch:
             if let address = mac.directAddress {
-                if model.savedMac(at: address) == nil {
+                if mac.expectedFingerprint != nil {
+                    let failure = PairingFailure.pairing(.identityMismatch).at(mac)
+                    header(failure.title, failure.message, symbol: failure.symbol, symbolColor: .orange)
+                    secondaryButton("Volver a comprobar", action: model.recheck)
+                } else if model.savedMac(at: address) == nil {
                     pairAgain(.unknownAddress, button: "Emparejar")
                 } else {
                     header(PairingFailure.addressInUse.title, PairingFailure.addressInUse.message,

@@ -6,6 +6,7 @@ import UIKit
 /// It asks for camera access when needed and explains when the camera is unavailable or denied.
 struct QRCodeScannerView: View {
     let codeRejected: Bool
+    var rejectionMessage: LocalizedStringKey = "Este código no es de Mac D."
     let onCode: @MainActor (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -114,7 +115,7 @@ struct QRCodeScannerView: View {
             Text("Apunta al código que muestra tu Mac.")
             if codeRejected {
                 Label {
-                    Text("Este código no es de Mac D.")
+                    Text(rejectionMessage)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)

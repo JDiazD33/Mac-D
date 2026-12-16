@@ -7,6 +7,16 @@ extension DirectAddress {
         public let address: DirectAddress
         public let name: String
         public let isPointToPoint: Bool
+
+        /// A tunnel is a hint, not proof of connectivity or of a particular VPN provider.
+        /// Prefer IPv4 on a dual-stack tunnel. Never silently pick a LAN or choose between tunnels.
+        public static func suggestedTunnel(in interfaces: [Self]) -> Self? {
+            let tunnels = interfaces.filter(\.isPointToPoint)
+            guard Set(tunnels.map(\.name)).count == 1 else { return nil }
+            let ipv4 = tunnels.filter { !$0.address.host.contains(":") }
+            if ipv4.count == 1 { return ipv4.first }
+            return tunnels.count == 1 ? tunnels.first : nil
+        }
     }
 
     /// Private addresses assigned to active Mac interfaces, with tunnel interfaces first.

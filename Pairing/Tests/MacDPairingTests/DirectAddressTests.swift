@@ -5,6 +5,42 @@ import Testing
 
 @Suite("Direct addresses")
 struct DirectAddressTests {
+    #if os(macOS)
+    @Test("Only an unambiguous tunnel is suggested for remote access")
+    func suggestedTunnel() throws {
+        typealias Interface = DirectAddress.LocalInterface
+        let lan = Interface(address: try #require(DirectAddress("192.168.1.2")), name: "en0", isPointToPoint: false)
+        let vpn = Interface(address: try #require(DirectAddress("100.64.1.2")), name: "utun3", isPointToPoint: true)
+        let v6 = Interface(address: try #require(DirectAddress("fd7a::2")), name: "utun3", isPointToPoint: true)
+        let other = Interface(address: try #require(DirectAddress("10.0.0.7")), name: "utun5", isPointToPoint: true)
+        #expect(Interface.suggestedTunnel(in: []) == nil)
+        #expect(Interface.suggestedTunnel(in: [lan]) == nil)
+        #expect(Interface.suggestedTunnel(in: [lan, v6]) == v6)
+        #expect(Interface.suggestedTunnel(in: [lan, v6, vpn]) == vpn)
+        #expect(Interface.suggestedTunnel(in: [vpn, v6, other]) == nil)
+    }
+    #endif
+
+    @Test("A single QR carries an exact private route and the existing single-use invitation",
+          arguments: ["100.90.80.70", "fd7a:115c:a1e0::abcd"])
+    func directCode(_ host: String) throws {
+        let invitation = PairingCodeTests().makeCode()
+        let address = try #require(DirectAddress(host))
+        let qr = try #require(DirectPairingCode(address: address, invitation: invitation))
+        #expect(DirectPairingCode(string: qr.stringValue) == qr)
+        #expect(DirectPairingCode(string: invitation.stringValue) == nil)
+        #expect(DirectPairingCode(string: qr.stringValue + "|") == nil)
+        #expect(DirectPairingCode(string: String(qr.stringValue.dropLast())) == nil)
+        for value in ["0.0.0.0", "host.local", "127.0.0.1", "203.0.113.2", "10.0.0.1:22", "::1", ""] {
+            #expect(DirectPairingCode(string: qr.stringValue.replacingOccurrences(of: host + "|", with: value + "|")) == nil)
+        }
+        let existing = PairedDevice(fingerprint: invitation.hostFingerprint, name: "Mac", pairedAt: Date())
+        let different = PairedDevice(fingerprint: makeFingerprint(7), name: "Mac", pairedAt: Date(), directAddress: address)
+        #expect(qr.destination(among: []) == .pair)
+        #expect(qr.destination(among: [existing]) == .verify(existing))
+        #expect(qr.destination(among: [existing, different]) == .addressInUse)
+    }
+
     @Test("Accepts DNS, IPv4 and IPv6 with a default or explicit TCP port")
     func addressSyntax() throws {
         let name = try #require(DirectAddress("  My-Mac.tailnet.ts.net \n"))

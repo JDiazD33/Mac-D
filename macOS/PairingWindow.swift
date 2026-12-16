@@ -85,28 +85,30 @@ struct PairingWindowView: View {
     }
 
     private func codeContent(_ invitation: PairingInvitation) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Escanea este código con Mac D en el iPhone.")
+        let directCode = direct.state.readyAddress.flatMap {
+            DirectPairingCode(address: $0, invitation: invitation.code)
+        }
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("Escanea con Mac D en tu iPhone")
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
+                if directCode != nil {
+                    Text("Para guardar el acceso remoto, toca «Desde otra red» y «Escanear QR».")
+                }
                 if let name = advertisement.state.visibleName {
-                    Text("En la red local, abre Mac D en el iPhone y elige «\(name)».")
+                    Text("Para usar el mismo Wi‑Fi, elige «\(name)» y toca «Escanear código».")
                 }
-                if let address = direct.state.readyAddress {
-                    Text("Desde otro Wi‑Fi, toca «Por dirección» en el iPhone e introduce \(Text(verbatim: address.description).monospaced()).")
-                }
-                Text("Toca «Escanear código» y apunta a esta ventana.")
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
 
-            QRCodeTile(code: invitation.code)
+            QRCodeTile(code: directCode?.stringValue ?? invitation.code.stringValue)
                 .frame(maxWidth: .infinity)
 
             Countdown(deadline: invitation.expiresAt) { remaining in
-                Text("Caduca en \(remaining) · Sirve para un solo iPhone.")
+                Text("Caduca en \(remaining) · Una sola solicitud de emparejamiento.")
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -251,12 +253,12 @@ private struct Countdown<Content: View>: View {
 
 /// The QR code as black modules on a white tile, white also in dark mode, with a four-module quiet zone.
 private struct QRCodeTile: View {
-    let code: PairingCode
-    private let pointsPerModule: CGFloat = 5
+    let code: String
     private let quietZone: CGFloat = 4
 
     var body: some View {
         if let image = Self.image(for: code) {
+            let pointsPerModule = floor(280 / (CGFloat(image.width) + 2 * quietZone))
             let side = CGFloat(image.width) * pointsPerModule
             Image(image, scale: 1, label: Text("Código QR de emparejamiento"))
                 .interpolation(.none)
@@ -272,9 +274,9 @@ private struct QRCodeTile: View {
     }
 
     /// One pixel per module, black on white, so the view can scale by whole points per module.
-    private static func image(for code: PairingCode) -> CGImage? {
+    private static func image(for code: String) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(code.stringValue.utf8)
+        filter.message = Data(code.utf8)
         filter.correctionLevel = "M"
         guard let output = filter.outputImage else { return nil }
         return CIContext().createCGImage(output, from: output.extent)
