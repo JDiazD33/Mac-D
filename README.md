@@ -42,6 +42,18 @@ xcodebuild -project MacD.xcodeproj -scheme MacD-macOS \
   -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
+### Liberar espacio después de las pruebas
+
+Cuando terminen las compilaciones y las pruebas, ejecuta este bloque desde la raíz del proyecto para borrar las carpetas `.build` de los tres paquetes.
+
+```sh
+for paquete in Pairing Pointer Video; do
+  swift package --package-path "$paquete" reset
+done
+```
+
+Swift volverá a crear esas carpetas al compilar o probar cada paquete. La primera compilación después de la limpieza puede tardar más.
+
 ## Probar el diseño y el puntero en el simulador
 
 1. Abre `MacD.xcodeproj` en Xcode y selecciona el esquema **MacD-Demo-iOS**.
